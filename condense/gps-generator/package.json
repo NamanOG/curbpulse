@@ -1,0 +1,12 @@
+{
+  "name": "curbpulse-gps-generator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "fake delivery van gps for curbpulse",
+  "main": "index.js",
+  "scripts": { "start": "node index.js", "dry": "DRY_RUN=1 node index.js" },
+  "dependencies": { "kafkajs": "^2.2.4" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
