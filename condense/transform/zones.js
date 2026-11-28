@@ -7,3 +7,8 @@ export const ZONES = [
   { id: 'mg-rd-metro',   name: 'MG Road Metro',     lat: 12.97550, lon: 77.60610, radiusM: 40, capacity: 2 },
   { id: 'cunningham-rd', name: 'Cunningham Road',   lat: 12.98760, lon: 77.59440, radiusM: 40, capacity: 1 },
 ];
+
+// places vans stop a lot that aren't curbs (our depot), so they don't show up as discovered spots
+export const IGNORE = [
+  { id: 'depot', lat: 12.98565, lon: 77.60495 },
+];

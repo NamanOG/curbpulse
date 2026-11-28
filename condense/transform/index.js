@@ -1,37 +1,38 @@
-// the condense app: raw gps in -> curbpulse events out.
-// reads INPUT_TOPIC, runs every message through the engine, writes to OUTPUT_TOPIC.
-// every SNAPSHOT_MS it also writes one zone_state per zone.
-// also serves the latest state over http (/health, /state, /events as SSE) in case
-// the dashboard can't reach kafka directly.
+// the condense app: raw gps + dispatch plans in -> curbpulse events out.
+// reads INPUT_TOPIC and PLAN_TOPIC, runs every message through the engine, writes to OUTPUT_TOPIC.
+// every SNAPSHOT_MS it also writes zone states, clash alerts and fleet stats.
+// serves the latest state over http (/health, /state, /events as SSE, POST /command) so the
+// dashboard can work even if it can't reach kafka directly. commands go to COMMANDS_TOPIC.
 //
 // env: KAFKA_BROKERS, KAFKA_USERNAME, KAFKA_PASSWORD, KAFKA_SASL_MECHANISM (default scram-sha-512),
-//      INPUT_TOPIC (glyphcode_telemetry_raw), OUTPUT_TOPIC (glyphcode_curbpulse_events),
+//      INPUT_TOPIC (glyphcode_telemetry_raw), PLAN_TOPIC (glyphcode_dispatch_plan, empty = off),
+//      OUTPUT_TOPIC (glyphcode_curbpulse_events), COMMANDS_TOPIC (glyphcode_dispatch_commands, empty = off),
 //      GROUP_ID (glyphcode_curbpulse_transform), SNAPSHOT_MS (5000), PORT (8080), FROM_BEGINNING=1
 //
 // state lives in memory, so run one copy only. after a restart it rebuilds from whatever
 // is still in the topic (30 min retention) if FROM_BEGINNING=1 and the group is new.
-import http from 'node:http';
 import { Kafka, logLevel } from 'kafkajs';
 import { createEngine } from './engine.js';
 import { normalize, inArea } from './normalize.js';
-import { ZONES } from './zones.js';
+import { ZONES, IGNORE } from './zones.js';
+import { createServer } from './server.js';
 
 const env = process.env;
 const IN = env.INPUT_TOPIC || 'glyphcode_telemetry_raw';
+const PLAN = env.PLAN_TOPIC ?? 'glyphcode_dispatch_plan';
 const OUT = env.OUTPUT_TOPIC || 'glyphcode_curbpulse_events';
+const CMD = env.COMMANDS_TOPIC ?? 'glyphcode_dispatch_commands';
 const GROUP = env.GROUP_ID || 'glyphcode_curbpulse_transform';
 const SNAPSHOT_MS = Number(env.SNAPSHOT_MS || 5000);
 const PORT = Number(env.PORT || 8080);
 
 for (const k of ['KAFKA_BROKERS', 'KAFKA_USERNAME', 'KAFKA_PASSWORD']) if (!env[k]) { console.error(`missing ${k}`); process.exit(1); }
 
-const engine = createEngine(ZONES);
-const stats = { in: 0, used: 0, outOfArea: 0, bad: 0, out: 0, startedAt: new Date().toISOString() };
+const engine = createEngine(ZONES, { ignore: IGNORE });
+const stats = { in: 0, plans: 0, used: 0, outOfArea: 0, bad: 0, out: 0, commands: 0, startedAt: new Date().toISOString() };
 let lastTs = 0;          // newest gps time we've seen, used as "now" for snapshots
-let latest = [];         // last zone_state list
+let latest = [];         // last snapshot
 const vansSeen = new Map();
-const clients = new Set();
-
 const kafka = new Kafka({
   clientId: 'glyphcode_curbpulse_transform',
   brokers: env.KAFKA_BROKERS.split(','),
@@ -43,10 +44,11 @@ const kafka = new Kafka({
 const consumer = kafka.consumer({ groupId: GROUP });
 const producer = kafka.producer({ allowAutoTopicCreation: false });
 
-function push(e) {
-  const line = `data: ${JSON.stringify(e)}\n\n`;
-  for (const res of clients) res.write(line);
-}
+const api = createServer({
+  engine, stats, latest: () => latest,
+  onCommand: CMD ? async (cmd) => { await producer.send({ topic: CMD, messages: [{ key: cmd.vehicleId, value: JSON.stringify(cmd) }] }); stats.commands++; } : null,
+});
+const push = api.push;
 
 async function send(events, keyOf) {
   if (!events.length) return;
@@ -55,7 +57,13 @@ async function send(events, keyOf) {
   events.forEach(push);
 }
 
-async function onMessage({ message }) {
+async function onMessage({ topic, message }) {
+  if (topic === PLAN) {
+    stats.plans++;
+    let p; try { p = JSON.parse(message.value.toString()); } catch { stats.bad++; return; }
+    await send(engine.plan(p), (e) => e.vehicleId);
+    return;
+  }
   stats.in++;
   let n;
   try { n = normalize(JSON.parse(message.value.toString())); } catch { n = null; }
@@ -73,34 +81,18 @@ async function snapshotTick() {
   // move time forward with the wall clock if no gps comes in, so stale stops age out
   const now = Math.max(lastTs, Date.now() - 60_000);
   latest = engine.snapshot(now);
-  try { await send(latest, (e) => e.zoneId); } catch (err) { console.error('snapshot send failed:', err.message); }
+  try { await send(latest, (e) => e.zoneId ?? e.vehicleId ?? 'fleet'); } catch (err) { console.error('snapshot send failed:', err.message); }
 }
 
-http.createServer((req, res) => {
-  res.setHeader('access-control-allow-origin', '*');
-  if (req.url === '/health') return res.end(JSON.stringify({ ok: true, ...stats, vans: vansSeen.size }));
-  if (req.url === '/state') {
-    res.setHeader('content-type', 'application/json');
-    const vans = [...engine.vans.values()].map((v) => ({ vehicleId: v.id, zoneId: v.zoneId, lat: v.last?.lat, lon: v.last?.lon, heading: v.heading?.zoneId ?? null }));
-    return res.end(JSON.stringify({ zones: latest, vans }));
-  }
-  if (req.url === '/events') {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    res.write(': hi\n\n');
-    clients.add(res);
-    req.on('close', () => clients.delete(res));
-    return;
-  }
-  res.statusCode = 404; res.end('not found');
-}).listen(PORT, () => console.log(`http on ${PORT}`));
+api.server.listen(PORT, () => console.log(`http on ${PORT}`));
 
 await producer.connect();
 await consumer.connect();
-await consumer.subscribe({ topic: IN, fromBeginning: env.FROM_BEGINNING === '1' });
+await consumer.subscribe({ topics: PLAN ? [IN, PLAN] : [IN], fromBeginning: env.FROM_BEGINNING === '1' });
 await consumer.run({ eachMessage: onMessage });
 setInterval(snapshotTick, SNAPSHOT_MS);
 setInterval(() => console.log(JSON.stringify(stats)), 60_000);
-console.log(`reading ${IN}, writing ${OUT}, group ${GROUP}`);
+console.log(`reading ${IN}${PLAN ? ` + ${PLAN}` : ''}, writing ${OUT}, group ${GROUP}`);
 
 const stop = async () => { await consumer.disconnect().catch(() => {}); await producer.disconnect().catch(() => {}); process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
