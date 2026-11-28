@@ -10,6 +10,8 @@ CurbPulse does. It joins live van GPS with each van's next planned stop, works o
 
 Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 
+**Live:** https://curbpulse.vercel.app (the dashboard, reading the transform running in Condense)
+
 ## What it does
 
 - **Curb clash alerts.** Joins live GPS with dispatch plans, works out who gets to each zone first, and flags vans that will find it full. Suggests the cheapest fix: do the next stop first, park nearby and walk, or slow down.

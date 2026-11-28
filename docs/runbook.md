@@ -13,6 +13,9 @@ Transform HTTP is public at `https://app.condense.io/d9274d42-c231-40bb-9b00-256
 
 Checked 5 min after deploy: /state had 5 zone_state, fleet_stats with 8 vans, and a clash_predicted for VAN-07 at Church Street.
 
+## Dashboard
+Hosted on Vercel at https://curbpulse.vercel.app, project `curbpulse` in Naman's account, root `web/`, redeploys on every push to main. ENVs there: CURBPULSE_SOURCE=http, CURBPULSE_HTTP_URL=<transform url>.
+
 ## Next steps
 1. Point the dashboard at Condense: in `web/.env.local` set `CURBPULSE_SOURCE=http` and `CURBPULSE_HTTP_URL=<transform url above>`, then `npm run dev` in `web/`. The browser only talks to the Next server, so CORS on the transform doesn't matter.
 2. Check the header pill says "Condense transform", vans move on the map, and a "Swap stops" click shows up as a command in /health.
