@@ -1,23 +1,30 @@
+'use client';
 import type { LogLine } from '@/lib/types';
+import { hhmm } from '@/lib/format';
+import { Section } from './section';
 
-const DOT = { averted: 'bg-ok', clash: 'bg-clash', spot: 'bg-found', stop: 'bg-cream-3' };
+const MARK: Record<LogLine['kind'], React.ReactNode> = {
+  clash: <span className="block size-2.5 border-[1.5px] border-dashed border-conflict" />,
+  averted: <svg width="10" height="10" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="var(--ink)" strokeWidth="2.4" /></svg>,
+  sent: <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h7M5 2l3 3-3 3" fill="none" stroke="var(--ink)" strokeWidth="1.6" /></svg>,
+  spot: <svg width="10" height="10" viewBox="0 0 12 12"><path d="M6 0.8 11.2 6 6 11.2 0.8 6Z" fill="var(--found)" /></svg>,
+  stop: <span className="block size-2 bg-ink-3" />,
+};
 
 export function Activity({ log }: { log: LogLine[] }) {
-  const lines = log.filter((l) => l.kind !== 'stop').slice(0, 6);
   return (
-    <section aria-labelledby="log-h" className="border-t border-rule px-5 py-5">
-      <h2 id="log-h" className="serif mb-3 text-[24px] leading-none">Latest on the street</h2>
-      {lines.length === 0 ? <p className="text-[13px] text-cream-3">Heads ups and swaps will show up here as they happen.</p> : (
-        <ol className="relative flex flex-col gap-2.5 before:absolute before:bottom-1 before:left-[2.5px] before:top-1 before:w-px before:bg-rule-strong">
-          {lines.map((l) => (
-            <li key={l.id} className="enter relative flex items-baseline gap-3 text-[12.5px] leading-snug">
-              <span aria-hidden className={`relative block size-1.5 shrink-0 translate-y-[-1px] rounded-full ring-4 ring-night-2 ${DOT[l.kind]}`} />
-              <span className="text-cream-2">{l.text}</span>
-              <time className="num ml-auto shrink-0 text-[11px] text-cream-3">{new Date(l.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}</time>
+    <Section id="activity" title="Activity" note="Since you opened this page. Newest first.">
+      {log.length === 0 ? <p className="text-sm text-ink-3">Quiet so far.</p> : (
+        <ol className="flex flex-col gap-2" aria-live="polite" aria-relevant="additions">
+          {log.slice(0, 25).map((l) => (
+            <li key={l.id} className="flex items-start gap-3 text-sm">
+              <span className="data w-[60px] shrink-0 pt-px text-xs text-ink-3">{hhmm(l.ts, true)}</span>
+              <span aria-hidden className="mt-[5px] grid w-2.5 shrink-0 place-items-center">{MARK[l.kind]}</span>
+              <span className={l.kind === 'stop' ? 'text-ink-2' : ''}>{l.text}</span>
             </li>
           ))}
         </ol>
       )}
-    </section>
+    </Section>
   );
 }
