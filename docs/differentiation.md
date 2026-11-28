@@ -70,3 +70,15 @@ Skip this if 1 and 2 aren't solid by Sunday afternoon.
 - transform: read both topics, add `clash_predicted` and `wasted_minutes` to the events topic
 - dashboard: alert card + one counter
 - still one transform app, still one output topic
+
+## Rough impact (simulation)
+
+`node scripts/impact.mjs 3 <seed>` runs the same 3 hour shift twice, once ignoring alerts and once following them. With 8 vans:
+
+| seed | lost at curb, ignored | lost at curb, followed | cut |
+|---|---|---|---|
+| 7 | 149 min | 96 min | 35% |
+| 11 | 142 min | 80 min | 44% |
+| 23 | 142 min | 108 min | 24% |
+
+Drops completed stay about the same, so it's not winning by doing less work. It's our own simulator, so say "in simulation" when pitching this.
