@@ -9,24 +9,46 @@ import type { Pressure } from '@/lib/types';
 
 const CENTER: [number, number] = [77.6035, 12.9785];
 
-// carto's light basemap (positron), no key needed. if it doesn't load the map is just dark, everything else still works.
-const STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    base: {
-      type: 'raster',
-      tiles: ['a', 'b', 'c', 'd'].map((s) => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`),
-      tileSize: 256,
-      attribution: '© OpenStreetMap contributors © CARTO',
-    },
-  },
-  layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#ecebe6' } },
-    { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -1 } },
-  ],
-};
+// streets come from openfreemap (free, no key). we pull their light "positron" style and
+// repaint it for night: dark ground, faint roads, quiet labels, so our own stuff stands out.
+const BASE_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const FALLBACK: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#120f0c' } }] };
 
-const PRESSURE_COLOR: Record<Pressure, string> = { low: '#1f8a4c', medium: '#1f8a4c', full: '#b9770e', high: '#d0433b' };
+async function nightStyle(): Promise<maplibregl.StyleSpecification> {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 6000);
+    const style = (await fetch(BASE_STYLE, { signal: ctrl.signal }).then((r) => r.json())) as maplibregl.StyleSpecification;
+    clearTimeout(t);
+    for (const l of style.layers) {
+      const id = l.id;
+      const p = ((l as { paint?: Record<string, unknown> }).paint ??= {});
+      if (l.type === 'background') p['background-color'] = '#120f0c';
+      else if (l.type === 'fill') {
+        p['fill-color'] = /water/.test(id) ? '#0f1719' : /park|wood|grass|landcover/.test(id) ? '#14150f' : /building/.test(id) ? '#1d1813' : '#15110e';
+        p['fill-outline-color'] = /building/.test(id) ? '#261f18' : 'rgba(0,0,0,0)';
+        if (/building/.test(id)) p['fill-opacity'] = 1;
+      } else if (l.type === 'line') {
+        if (/boundary|admin/.test(id)) (l.layout ??= {}).visibility = 'none';
+        else if (/water/.test(id)) p['line-color'] = '#13202a';
+        else if (/rail/.test(id)) p['line-color'] = '#2a231c';
+        else if (/casing/.test(id)) p['line-color'] = '#120f0c';
+        else p['line-color'] = /motorway|trunk|primary/.test(id) ? '#463a2c' : /secondary|tertiary/.test(id) ? '#362d23' : '#28211b';
+      } else if (l.type === 'symbol') {
+        if (/poi/.test(id)) { (l.layout ??= {}).visibility = 'none'; continue; }
+        p['text-color'] = /place/.test(id) ? '#8a7b66' : '#6e624f';
+        p['text-halo-color'] = '#120f0c';
+        p['text-halo-width'] = 1.2;
+      }
+    }
+    return style;
+  } catch {
+    return FALLBACK; // no streets, everything else still works
+  }
+}
+
+const PRESSURE_COLOR: Record<Pressure, string> = { low: '#74c47a', medium: '#74c47a', full: '#f09a3a', high: '#e8573d' };
+const TRAIL = 10; // gps points of tail behind each van
 
 function circle(lon: number, lat: number, radiusM: number, steps = 48): [number, number][] {
   const pts: [number, number][] = [];
@@ -47,6 +69,7 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
   const map = useRef<MLMap | null>(null);
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const labels = useRef(new Map<string, maplibregl.Marker>());
+  const trails = useRef(new Map<string, [number, number][]>());
   const loaded = useRef(false);
   const framed = useRef(false);
   const latest = useRef(state);
@@ -54,79 +77,108 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
 
   useEffect(() => {
     if (!el.current) return;
-    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: CENTER, zoom: 14.6, attributionControl: { compact: true }, dragRotate: false });
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-    // style.load, not load: load waits for basemap tiles, and our layers shouldn't depend on them
-    m.once('style.load', () => {
-      m.addSource('zones', { type: 'geojson', data: fc([]) });
-      m.addSource('links', { type: 'geojson', data: fc([]) });
-      m.addSource('spots', { type: 'geojson', data: fc([]) });
-      m.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.16 } });
-      m.addLayer({ id: 'zone-line', type: 'line', source: 'zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
-      m.addLayer({ id: 'links', type: 'line', source: 'links', paint: { 'line-color': '#d0433b', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
-      m.addLayer({ id: 'spot-halo', type: 'circle', source: 'spots', paint: { 'circle-radius': 14, 'circle-color': '#2f6fb3', 'circle-opacity': 0.1, 'circle-stroke-color': '#2f6fb3', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8 } });
-      m.addLayer({ id: 'spot-dot', type: 'circle', source: 'spots', paint: { 'circle-radius': 3.5, 'circle-color': '#2f6fb3' } });
-      // markers glide between gps points, but not while the map itself is moving
-      m.on('movestart', () => el.current?.classList.add('map-moving'));
-      m.on('moveend', () => el.current?.classList.remove('map-moving'));
-      loaded.current = true;
-      draw(m, latest.current);
+    let dead = false;
+    let m: MLMap | null = null;
+    nightStyle().then((style) => {
+      if (dead || !el.current) return;
+      m = new maplibregl.Map({ container: el.current, style, center: CENTER, zoom: 14.6, attributionControl: { compact: true }, dragRotate: false });
+      m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+      const mm = m;
+      // style.load, not load: load waits for basemap tiles, and our layers shouldn't depend on them
+      mm.once('style.load', () => {
+        mm.addSource('zones', { type: 'geojson', data: fc([]) });
+        mm.addSource('links', { type: 'geojson', data: fc([]) });
+        mm.addSource('spots', { type: 'geojson', data: fc([]) });
+        mm.addSource('trails', { type: 'geojson', data: fc([]), lineMetrics: true });
+        mm.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.13 } });
+        mm.addLayer({ id: 'zone-line', type: 'line', source: 'zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-dasharray': [3, 2] } });
+        mm.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-width': 3, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(243,182,50,0)', 1, 'rgba(243,182,50,0.55)'] } });
+        mm.addLayer({ id: 'links', type: 'line', source: 'links', paint: { 'line-color': '#e8573d', 'line-width': 1.6, 'line-dasharray': [2, 2] } });
+        mm.addLayer({ id: 'spot-halo', type: 'circle', source: 'spots', paint: { 'circle-radius': 15, 'circle-color': '#83b6df', 'circle-opacity': 0.1, 'circle-stroke-color': '#83b6df', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8 } });
+        mm.addLayer({ id: 'spot-dot', type: 'circle', source: 'spots', paint: { 'circle-radius': 3.5, 'circle-color': '#83b6df' } });
+        // markers glide between gps points, but not while the map itself is moving
+        mm.on('movestart', () => el.current?.classList.add('map-moving'));
+        mm.on('moveend', () => el.current?.classList.remove('map-moving'));
+        loaded.current = true;
+        draw(mm, latest.current, trails.current);
+        sync(latest.current);
+      });
+      map.current = mm;
     });
-    map.current = m;
-    return () => { m.remove(); map.current = null; loaded.current = false; markers.current.clear(); labels.current.clear(); };
+    return () => { dead = true; m?.remove(); map.current = null; loaded.current = false; markers.current.clear(); labels.current.clear(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  // markers and labels live outside maplibre's layers, so they're kept in step here
+  function sync(st: State) {
     const m = map.current;
     if (!m) return;
-    if (loaded.current) draw(m, state);
 
-    // frame all the zones once they first show up
-    const zs = Object.values(state.zones);
+    const zs = Object.values(st.zones);
     if (!framed.current && zs.length) {
       framed.current = true;
       const b = new maplibregl.LngLatBounds();
       zs.forEach((z) => b.extend([z.lon, z.lat]));
-      m.fitBounds(b, { padding: { top: 70, bottom: 120, left: 70, right: 70 }, maxZoom: 15.6, duration: 0 });
+      m.fitBounds(b, { padding: { top: 110, bottom: 210, left: 80, right: 80 }, maxZoom: 15.6, duration: 0 });
     }
 
-    // zone names sit under each circle
-    for (const z of Object.values(state.zones)) {
+    for (const z of zs) {
       let lb = labels.current.get(z.zoneId);
       if (!lb) {
         const node = document.createElement('div');
         node.className = 'zone-label';
-        lb = new maplibregl.Marker({ element: node, anchor: 'top', offset: [0, 26] }).setLngLat([z.lon, z.lat]).addTo(m);
+        lb = new maplibregl.Marker({ element: node, anchor: 'top', offset: [0, 28] }).setLngLat([z.lon, z.lat]).addTo(m);
         labels.current.set(z.zoneId, lb);
       }
-      lb.getElement().innerHTML = `<span>${z.name}</span><b>${z.vansNow}/${z.capacity}</b>`;
+      const node = lb.getElement();
+      node.dataset.pressure = z.pressure;
+      node.innerHTML = `<span>${z.name}</span><b>${z.vansNow}/${z.capacity}</b>`;
     }
 
-    // vans are html markers so they can carry a readable tag and glide between points
     const seen = new Set<string>();
-    for (const v of Object.values(state.vans)) {
+    for (const v of Object.values(st.vans)) {
       if (typeof v.lat !== 'number') continue;
       seen.add(v.vehicleId);
+
+      const tr = trails.current.get(v.vehicleId) ?? [];
+      const last = tr[tr.length - 1];
+      if (!last || last[0] !== v.lon || last[1] !== v.lat) tr.push([v.lon, v.lat]);
+      if (tr.length > TRAIL) tr.shift();
+      trails.current.set(v.vehicleId, tr);
+
       let mk = markers.current.get(v.vehicleId);
       if (!mk) {
         const node = document.createElement('button');
         node.type = 'button';
         node.className = 'van-marker';
         node.addEventListener('click', () => onPick(v.vehicleId));
-        mk = new maplibregl.Marker({ element: node }).setLngLat([v.lon, v.lat]).addTo(m);
+        mk = new maplibregl.Marker({ element: node, anchor: 'left', offset: [-7, 0] }).setLngLat([v.lon, v.lat]).addTo(m);
         markers.current.set(v.vehicleId, mk);
       }
       mk.setLngLat([v.lon, v.lat]);
       const node = mk.getElement();
-      const clash = !!state.clashes[v.vehicleId];
+      const clash = !!st.clashes[v.vehicleId];
       const parked = v.speed < 3;
       const status = clash ? 'clash' : parked ? 'parked' : 'moving';
       node.dataset.status = status;
+      node.dataset.focus = String(focusRef.current === v.vehicleId);
       node.setAttribute('aria-label', `${v.vehicleId}, ${clash ? 'heading for a full curb' : parked ? 'parked' : 'driving'}`);
-      node.innerHTML = `<span class="van-tag" data-status="${status}" data-focus="${focus === v.vehicleId}">${v.vehicleId.replace('VAN-', '')}</span>`;
+      node.innerHTML = `<span class="van-dot"></span><span class="van-tag"><b>${v.vehicleId.replace('VAN-', '')}</b>${parked ? '<i>P</i>' : `<i>${Math.round(v.speed)}</i>`}</span>`;
     }
-    for (const [id, mk] of markers.current) if (!seen.has(id)) { mk.remove(); markers.current.delete(id); }
-  }, [state, focus, onPick]);
+    for (const [id, mk] of markers.current) if (!seen.has(id)) { mk.remove(); markers.current.delete(id); trails.current.delete(id); }
+  }
+
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded.current) return;
+    sync(state);
+    draw(m, state, trails.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, focus]);
 
   // picking a van (on the map or a card) brings it to the middle
   useEffect(() => {
@@ -138,34 +190,45 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
   }, [focus]);
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full bg-night">
       <div className="absolute inset-0">
         {/* maplibre sets position: relative on this one, so it gets its own wrapper */}
         <div ref={el} className="h-full w-full" />
       </div>
+      {/* soft vignette so the edges of the map fall away into the room */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 shadow-[inset_0_0_120px_40px_rgb(18_15_12/0.92)]" />
       <style>{`
-        .van-marker { background: none; border: 0; padding: 0; cursor: pointer; }
-        .van-tag { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 5px;
-          font: 600 11px/1 var(--font-overpass-mono), monospace; font-variant-numeric: tabular-nums;
-          background: #16171a; color: #fbfaf7; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
-        .van-tag[data-status="parked"] { background: #fbfaf7; color: #16171a; box-shadow: 0 0 0 1px #cfccc3; }
-        .van-tag[data-status="clash"] { background: #d0433b; color: #fff; }
-        .van-tag[data-focus="true"] { outline: 2px solid #16171a; outline-offset: 2px; }
+        .van-marker { display: flex; align-items: center; gap: 5px; background: none; border: 0; padding: 0; cursor: pointer; transition: transform 1.9s linear; }
         .map-moving .van-marker { transition: none; }
-        .zone-label { display: flex; gap: 6px; align-items: baseline; pointer-events: none; padding: 2px 7px; border-radius: 5px;
-          background: rgb(251 250 247 / 0.92); box-shadow: 0 0 0 1px #e0ded7; font: 600 11.5px/1.35 var(--font-overpass), sans-serif; color: #16171a; white-space: nowrap; }
+        @media (prefers-reduced-motion: reduce) { .van-marker { transition: none; } }
+        .van-dot { position: relative; width: 14px; height: 14px; border-radius: 99px; background: var(--kerb); box-shadow: 0 0 0 3px rgb(243 182 50 / 0.2), 0 0 16px rgb(243 182 50 / 0.6); }
+        .van-marker[data-status="parked"] .van-dot { background: var(--night); box-shadow: inset 0 0 0 3px var(--cream-2); }
+        .van-marker[data-status="clash"] .van-dot { background: var(--clash); box-shadow: 0 0 0 3px rgb(232 87 61 / 0.22), 0 0 16px rgb(232 87 61 / 0.7); }
+        .van-marker[data-status="clash"] .van-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--clash); animation: ping 1.4s ease-out infinite; }
+        .van-tag { display: flex; align-items: baseline; gap: 4px; padding: 2px 5px; border-radius: 4px; background: rgb(18 15 12 / 0.85); box-shadow: 0 0 0 1px var(--rule-strong);
+          font: 600 11px/1.2 var(--font-overpass-mono), monospace; font-variant-numeric: tabular-nums; color: var(--cream); }
+        .van-tag i { font-style: normal; font-weight: 400; color: var(--cream-3); font-size: 10px; }
+        .van-marker[data-status="clash"] .van-tag { box-shadow: 0 0 0 1px var(--clash); }
+        .van-marker[data-focus="true"] .van-tag { background: var(--kerb); color: var(--kerb-ink); box-shadow: none; }
+        .van-marker[data-focus="true"] .van-tag i { color: rgb(18 18 18 / 0.6); }
+        @media (prefers-reduced-motion: reduce) { .van-marker .van-dot::after { animation: none; } }
+        .zone-label { display: flex; gap: 6px; align-items: baseline; pointer-events: none; padding: 3px 8px; border-radius: 5px;
+          background: rgb(26 22 18 / 0.92); box-shadow: 0 0 0 1px var(--rule-strong); font: 600 11.5px/1.35 var(--font-overpass), sans-serif; color: var(--cream); white-space: nowrap; }
+        .zone-label b { font-family: var(--font-overpass-mono), monospace; font-weight: 500; color: var(--cream-3); }
+        .zone-label[data-pressure="full"] b { color: var(--busy); }
+        .zone-label[data-pressure="high"] { box-shadow: 0 0 0 1px var(--clash); }
+        .zone-label[data-pressure="high"] b { color: var(--clash); }
         @media (max-width: 640px) { .zone-label { display: none; } }
-        .zone-label b { font-family: var(--font-overpass-mono), monospace; font-weight: 500; color: #6f6e68; }
       `}</style>
     </div>
   );
 }
 
-function draw(m: MLMap, st: State) {
+function draw(m: MLMap, st: State, trails: Map<string, [number, number][]>) {
   const zones = Object.values(st.zones);
   (m.getSource('zones') as GeoJSONSource | undefined)?.setData(fc(zones.map((z) => ({
     type: 'Feature',
-    properties: { color: PRESSURE_COLOR[z.pressure], label: `${z.name}  ${z.vansNow}/${z.capacity}` },
+    properties: { color: PRESSURE_COLOR[z.pressure] },
     geometry: { type: 'Polygon', coordinates: [circle(z.lon, z.lat, Math.max(z.radiusM, 45))] },
   }))));
 
@@ -175,6 +238,10 @@ function draw(m: MLMap, st: State) {
     if (v && z) links.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[v.lon, v.lat], [z.lon, z.lat]] } });
   }
   (m.getSource('links') as GeoJSONSource | undefined)?.setData(fc(links));
+
+  const tails: GeoJSON.Feature[] = [];
+  for (const tr of trails.values()) if (tr.length > 1) tails.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tr } });
+  (m.getSource('trails') as GeoJSONSource | undefined)?.setData(fc(tails));
 
   (m.getSource('spots') as GeoJSONSource | undefined)?.setData(fc(Object.values(st.spots).map((s) => ({
     type: 'Feature', properties: { vans: s.vans }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
