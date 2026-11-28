@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const source = process.env.CURBPULSE_SOURCE || 'http';
 
   if (source === 'http') {
-    const base = process.env.CURBPULSE_HTTP_URL || 'http://localhost:8080';
+    const base = (process.env.CURBPULSE_HTTP_URL || 'http://localhost:8080').replace(/\/+$/, ''); // the condense url has a path, so no trailing slash
     try {
       const up = await fetch(`${base}/events`, { signal: req.signal, cache: 'no-store' });
       if (!up.ok || !up.body) throw new Error(`upstream ${up.status}`);

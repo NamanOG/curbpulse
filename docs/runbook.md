@@ -13,7 +13,13 @@ Transform HTTP is public at `https://app.condense.io/d9274d42-c231-40bb-9b00-256
 
 Checked 5 min after deploy: /state had 5 zone_state, fleet_stats with 8 vans, and a clash_predicted for VAN-07 at Church Street.
 
-Checked: positions and zone_state show up in glyphcode_curbpulse_events within a minute of deploy (Kafka portal > Messaging > Batch fetch, group glyphcode_inspect).
+## Next steps
+1. Point the dashboard at Condense: in `web/.env.local` set `CURBPULSE_SOURCE=http` and `CURBPULSE_HTTP_URL=<transform url above>`, then `npm run dev` in `web/`. The browser only talks to the Next server, so CORS on the transform doesn't matter.
+2. Check the header pill says "Condense transform", vans move on the map, and a "Swap stops" click shows up as a command in /health.
+3. If /events doesn't stream through Condense's ingress, switch to `CURBPULSE_SOURCE=kafka` with the SASL creds in `.env.local`.
+4. Pick the final logo (A is in the repo now).
+5. Delete any leftover branches on GitHub (Branches page), main has everything.
+6. Record the demo video, fill the submission form (due 29 Nov 23:59 IST), declare tools used.
 
 ## How to ship a new version of an app
 1. Code lives in this repo. The Condense apps aren't linked to git, so copy the folder into the app's IDE workspace (`/home/condense/workspace`).

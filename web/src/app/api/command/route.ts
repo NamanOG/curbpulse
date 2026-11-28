@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const msg = { type: 'reroute', vehicleId: cmd.vehicleId, toStopId: cmd.toStopId, ts: new Date().toISOString(), by: 'dashboard' };
 
   if ((process.env.CURBPULSE_SOURCE || 'http') === 'http') {
-    const base = process.env.CURBPULSE_HTTP_URL || 'http://localhost:8080';
+    const base = (process.env.CURBPULSE_HTTP_URL || 'http://localhost:8080').replace(/\/+$/, ''); // the condense url has a path, so no trailing slash
     const r = await fetch(`${base}/command`, { method: 'POST', body: JSON.stringify(msg), headers: { 'content-type': 'application/json' } }).catch(() => null);
     return Response.json({ ok: !!r?.ok }, { status: r?.ok ? 200 : 502 });
   }
