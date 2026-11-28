@@ -31,10 +31,10 @@ function ClashCard({ c, sending, onSend, focused, onFocus }: { c: Clash; sending
           <span className="num rounded bg-clash px-1.5 py-px text-[11px] font-semibold text-white">{c.vehicleId}</span>
           <ArrowRight aria-hidden className="size-3.5 text-fg-subtle" />
           <span className="font-semibold">{c.zoneName}</span>
-          <span className="num ml-auto text-[12px] text-fg-muted">in {duration(c.etaS)}</span>
+          <span className="ml-auto text-[12px] text-fg-muted">{c.etaS < 20 ? 'there now' : <>in <span className="num">{duration(c.etaS)}</span></>}</span>
         </div>
         <p className="mt-1.5 text-[12.5px] leading-snug text-fg-muted">
-          {c.busyAtEta} of {c.capacity} {c.capacity === 1 ? 'space' : 'spaces'} taken when it gets there. It would wait about <span className="num text-fg">{duration(c.waitS)}</span> or double park.
+          {c.capacity === 1 ? 'The only space' : `All ${c.capacity} spaces`} will be taken{c.busyAtEta > c.capacity ? `, with ${c.busyAtEta - c.capacity} van double parked` : ''} when it gets there. It would wait about <span className="text-fg">{duration(c.waitS)}</span> or double park.
         </p>
       </button>
       <div className="mt-2 flex items-center gap-3 border-t border-line px-3 py-2">
@@ -42,7 +42,7 @@ function ClashCard({ c, sending, onSend, focused, onFocus }: { c: Clash; sending
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] font-medium leading-snug">{a.text}</div>
           <div className="text-[11.5px] text-fg-subtle">
-            {a.cost}{c.savedS > 0 && <> · saves <span className="num text-ok">{duration(c.savedS)}</span></>}{c.confidence === 'low' && ' · low confidence'}
+            {a.cost}{c.savedS > 0 && <> · saves <span className="text-ok">{duration(c.savedS)}</span></>}{c.confidence === 'low' && ' · low confidence'}
           </div>
         </div>
         {a.button && (

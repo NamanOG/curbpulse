@@ -22,7 +22,7 @@ export function ZoneList({ zones }: { zones: ZoneState[] }) {
             <Kerb capacity={z.capacity} now={z.vansNow} peak={z.peak10m} />
             <div className="mt-1.5 flex gap-3 text-[11px] text-fg-subtle">
               <span>next 10 min: up to <span className="num text-fg-muted">{z.peak10m}</span></span>
-              <span>avg stop <span className="num text-fg-muted">{duration(z.avgDwellSec)}</span></span>
+              <span>avg stop <span className="text-fg-muted">{duration(z.avgDwellSec)}</span></span>
               <span className="ml-auto">{z.coverage === 'low' ? 'few stops seen yet' : `${Math.round(z.confidence * 100)}% sure`}</span>
             </div>
           </li>

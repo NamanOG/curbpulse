@@ -253,7 +253,8 @@ export function createEngine(zones, opts = {}) {
 
       // option 1: do the stop after this one first, come back here later
       const after = v.plan.after;
-      if (after && after.id !== zone.id) {
+      // not the depot though, going back early isn't a real option
+      if (after && after.id !== zone.id && !ignore.some((p) => p.id === after.id)) {
         const here = { lat: v.last.lat, lon: v.last.lon };
         const leg = (a, b) => etaS(distM(a.lat, a.lon, b.lat, b.lon), cfg.cityKmh);
         const extra = leg(here, after) + leg(after, zone) - (leg(here, zone) + leg(zone, after));

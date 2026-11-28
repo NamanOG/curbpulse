@@ -57,8 +57,8 @@ export function Console() {
         <span className="text-[13px] text-fg-subtle max-sm:hidden">Bengaluru Central · {vans} vans</span>
         <div className="ml-auto flex items-center gap-2 text-[12px]">
           <LinkDot link={link} />
-          <span className="text-fg-muted">{link === 'live' ? `${source?.label ?? 'Live'} · ${ago(state.lastEventAt, now)}` : link === 'down' ? 'Stream down, retrying' : 'Connecting'}</span>
-          {source && !source.live && <span className="rounded border border-line-strong px-1.5 py-0.5 text-[11px] text-fg-subtle">simulated data</span>}
+          <span className="text-fg-muted max-sm:hidden">{link === 'live' ? `${source?.label ?? 'Live'} · ${ago(state.lastEventAt, now)}` : link === 'down' ? 'Stream down, retrying' : 'Connecting'}</span>
+          {source && !source.live && <span className="rounded border border-line-strong px-1.5 py-0.5 text-[11px] text-fg-subtle">simulated<span className="max-sm:hidden"> data</span></span>}
         </div>
       </header>
 

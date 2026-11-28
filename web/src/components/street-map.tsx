@@ -1,7 +1,7 @@
 'use client';
 // the street: zones as circles coloured by how full they'll be, vans as small tags,
 // a dashed line from a van to the zone it's about to find full, and curbs we discovered.
-import * as maplibregl from 'maplibre-gl';
+import maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, Map as MLMap } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { State } from '@/lib/store';
@@ -48,6 +48,7 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const labels = useRef(new Map<string, maplibregl.Marker>());
   const loaded = useRef(false);
+  const framed = useRef(false);
   const latest = useRef(state);
   latest.current = state;
 
@@ -78,6 +79,15 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
     const m = map.current;
     if (!m) return;
     if (loaded.current) draw(m, state);
+
+    // frame all the zones once they first show up
+    const zs = Object.values(state.zones);
+    if (!framed.current && zs.length) {
+      framed.current = true;
+      const b = new maplibregl.LngLatBounds();
+      zs.forEach((z) => b.extend([z.lon, z.lat]));
+      m.fitBounds(b, { padding: { top: 70, bottom: 50, left: 50, right: 50 }, maxZoom: 16, duration: 0 });
+    }
 
     // zone names sit under each circle
     for (const z of Object.values(state.zones)) {
@@ -119,7 +129,10 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
 
   return (
     <div className="relative h-full w-full">
-      <div ref={el} className="absolute inset-0" />
+      <div className="absolute inset-0">
+        {/* maplibre sets position: relative on this one, so it gets its own wrapper */}
+        <div ref={el} className="h-full w-full" />
+      </div>
       <style>{`
         .van-marker { background: none; border: 0; padding: 0; cursor: pointer; }
         .van-tag { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 4px;
