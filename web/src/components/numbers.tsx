@@ -3,25 +3,28 @@ import type { FleetStats } from '@/lib/types';
 import NumberFlow from '@number-flow/react';
 import { minutes } from '@/lib/format';
 
-// the three numbers that matter
-export function Numbers({ stats }: { stats: FleetStats | null }) {
+// the three numbers that matter, written big across the bottom of the street
+export function Numbers({ stats, compact = false }: { stats: FleetStats | null; compact?: boolean }) {
   return (
-    <dl className="grid grid-cols-3 border-b border-line">
-      <Figure label="Lost" value={stats ? Math.round(stats.wastedS / 60) : null} unit="min" tone="text-clash"
-        title={stats ? `${minutes(stats.circlingS)} min circling for space, ${minutes(stats.doubleParkedS)} min double parked` : undefined} />
-      <Figure label="Saved" value={stats ? Math.round(stats.savedS / 60) : null} unit="min" tone="text-ok" title="Estimated waiting avoided by following alerts" />
-      <Figure label="Avoided" value={stats ? stats.clashesAverted : null} unit={stats ? `/ ${stats.clashesPredicted}` : ''} title="Clashes avoided out of clashes predicted" />
+    <dl className={compact ? 'grid grid-cols-3 gap-3' : 'flex flex-wrap items-end gap-x-10 gap-y-4'}>
+      <Figure label="Lost at the curb" value={stats ? Math.round(stats.wastedS / 60) : null} unit="min" tone="text-clash" compact={compact}
+        note={stats ? `${minutes(stats.circlingS)} circling, ${minutes(stats.doubleParkedS)} double parked` : 'waiting for vans'} />
+      <Figure label="Saved by heads ups" value={stats ? Math.round(stats.savedS / 60) : null} unit="min" tone="text-ok" note="waiting the vans skipped" compact={compact} />
+      <Figure label="Clashes dodged" value={stats ? stats.clashesAverted : null} unit={stats ? `of ${stats.clashesPredicted}` : ''} tone="text-cream" note="seen coming, then fixed" compact={compact} />
     </dl>
   );
 }
 
-function Figure({ label, value, unit, tone = 'text-ink', title }: { label: string; value: number | null; unit: string; tone?: string; title?: string }) {
+function Figure({ label, value, unit, tone, note, compact }: { label: string; value: number | null; unit: string; tone: string; note: string; compact: boolean }) {
   return (
-    <div className="border-r border-line px-5 py-4 last:border-r-0 max-sm:px-4" title={title}>
+    <div>
       <dt className="label">{label}</dt>
-      <dd className="mt-1.5 flex items-baseline gap-1">
-        <span className={`num text-[28px] font-medium leading-none ${tone}`}>{value == null ? '–' : <NumberFlow value={value} />}</span>
-        <span className="text-[12px] text-ink-3">{unit}</span>
+      <dd>
+        <span className={`serif flex items-baseline gap-1.5 ${tone}`}>
+          <span className={`leading-[0.95] ${compact ? 'text-[40px]' : 'text-[64px]'}`}>{value == null ? '–' : <NumberFlow value={value} />}</span>
+          <span className={`text-cream-2 ${compact ? 'text-[15px]' : 'text-[22px]'}`}>{unit}</span>
+        </span>
+        {!compact && <span className="block text-[12px] text-cream-3">{note}</span>}
       </dd>
     </div>
   );
