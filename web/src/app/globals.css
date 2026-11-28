@@ -4,7 +4,7 @@
 /*
   Calm and readable, like a printed street map: warm paper, ink text, hairline rules.
   Colour only means something: green room, amber full, red over capacity, blue a curb we found.
-  The one bit of decoration is kerb paint (black and yellow), used for the logo and for "predicted" space.
+  Kerb yellow is the logo's van and nothing else.
 */
 :root {
   --paper: #f4f3ef;
@@ -51,7 +51,6 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-sans
 
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 
-.kerb-stripes { background: repeating-linear-gradient(-45deg, var(--kerb) 0 4px, var(--ink) 4px 8px); }
 .soon-stripes { background: repeating-linear-gradient(-45deg, var(--line-strong) 0 3px, transparent 3px 6px); }
 
 /* van markers glide between gps points so you can follow them by eye */

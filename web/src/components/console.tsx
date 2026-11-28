@@ -9,6 +9,8 @@ import { ClashQueue } from './clash-queue';
 import { ZoneList } from './zone-list';
 import { Activity } from './activity';
 import { AutoSwitch } from './auto-switch';
+import { Logo } from './logo';
+import { MotionConfig } from 'motion/react';
 
 type Source = { source: string; label: string; live: boolean };
 
@@ -46,9 +48,10 @@ export function Console() {
   }, [auto, clashes, send]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex h-dvh flex-col overflow-hidden max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-visible">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-card px-5">
-        <span aria-hidden className="kerb-stripes block h-3 w-5 rounded-[2px]" />
+        <Logo live={link === 'live'} />
         <h1 className="text-[16px] font-semibold tracking-tight">CurbPulse</h1>
         <span className="text-[13px] text-ink-3 max-sm:hidden">Bengaluru Central</span>
         <Status link={link} source={source} last={ago(state.lastEventAt, now)} />
@@ -78,6 +81,7 @@ export function Console() {
         </aside>
       </div>
     </div>
+    </MotionConfig>
   );
 }
 

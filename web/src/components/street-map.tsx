@@ -128,6 +128,15 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
     for (const [id, mk] of markers.current) if (!seen.has(id)) { mk.remove(); markers.current.delete(id); }
   }, [state, focus, onPick]);
 
+  // picking a van (on the map or a card) brings it to the middle
+  useEffect(() => {
+    const v = focus ? latest.current.vans[focus] : null;
+    const m = map.current;
+    if (!v || !m) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    m.easeTo({ center: [v.lon, v.lat], zoom: Math.max(m.getZoom(), 15.6), duration: still ? 0 : 700 });
+  }, [focus]);
+
   return (
     <div className="relative h-full w-full">
       <div className="absolute inset-0">

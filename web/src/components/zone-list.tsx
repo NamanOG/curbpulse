@@ -41,7 +41,7 @@ function Kerb({ capacity, now, peak }: { capacity: number; now: number; peak: nu
       {Array.from({ length: total }, (_, i) => {
         const over = i >= capacity;
         const cls = i < now ? (over ? 'bg-clash' : 'bg-ink') : i < peak ? (over ? 'bg-clash/25' : 'soon-stripes bg-sunk') : 'bg-sunk';
-        return <span key={i} className={`block h-1.5 flex-1 rounded-full ${cls}`} />;
+        return <span key={i} className={`block h-1.5 flex-1 rounded-full transition-colors duration-300 ${cls}`} />;
       })}
     </div>
   );

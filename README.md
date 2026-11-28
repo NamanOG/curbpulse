@@ -1,3 +1,5 @@
+<img src="docs/brand/logo.svg" width="48" alt="" />
+
 # CurbPulse
 
 Air traffic control for the curb. CurbPulse watches delivery vans' live GPS and their next planned stop, sees when two vans are about to arrive at the same small loading zone, and warns the later one before it gets there. The dispatcher (or auto mode) can swap its stops around or send it to a nearby zone with room. No cameras or street sensors, just GPS streamed through Condense.
