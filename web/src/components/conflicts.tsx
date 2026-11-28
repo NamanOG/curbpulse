@@ -89,7 +89,7 @@ function Card({ st, c, now, sent, onSend, picked, onSelect }: {
           <span className="text-ink-3">At arrival</span>
           <Bays capacity={c.capacity} now={0} expected={c.busyAtEta + 1}
             label={`${c.busyAtEta} of ${c.capacity} bays expected taken when ${c.vehicleId} arrives`} />
-          <span><span className="data">{Math.min(c.busyAtEta, c.capacity)}/{c.capacity}</span> taken, expected wait <span className="data font-semibold">{roughMin(c.waitS)}</span></span>
+          <span><span className="data">{Math.min(c.busyAtEta, c.capacity)}/{c.capacity}</span> taken{c.busyAtEta > c.capacity && <>, <span className="data">{c.busyAtEta - c.capacity}</span> already waiting</>}, expected wait <span className="data font-semibold">{roughMin(c.waitS)}</span></span>
         </p>
         {others.length > 0 && (
           <p className="mt-1 text-ink-3">Also heading here: {others.map((o, i) => (
