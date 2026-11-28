@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
 // drawn by the braille institute to keep look-alike characters apart (0 and O, 1 I l).
 // van ids, stop codes and times get read at a glance, so that's the job here.
 // sans for words, mono for anything curbpulse measured or calculated.
-const sans = Atkinson_Hyperlegible_Next({ subsets: ['latin'], weight: ['400', '600', '700'], variable: '--font-atkinson', display: 'swap' });
-const mono = Atkinson_Hyperlegible_Mono({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-atkinson-mono', display: 'swap' });
+// kept in the repo (latin, variable weight, SIL OFL) because the google fonts fetch at build time kept failing
+const sans = localFont({ src: './fonts/atkinson-next.woff2', weight: '200 800', variable: '--font-atkinson', display: 'swap' });
+const mono = localFont({ src: './fonts/atkinson-mono.woff2', weight: '200 800', variable: '--font-atkinson-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'CurbPulse · loading zone conflicts for delivery fleets',
