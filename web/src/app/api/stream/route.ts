@@ -4,6 +4,7 @@ import { hub, snapshotOf } from '@/lib/server/kafka-hub';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300; // hosted functions get cut off, the page just reconnects
 
 const headers = { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive' };
 
