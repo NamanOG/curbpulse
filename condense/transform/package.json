@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "stop, dwell and zone pressure logic for curbpulse",
-  "scripts": { "test": "node --test test/*.test.js", "replay": "node replay.js" },
+  "scripts": { "start": "node index.js", "test": "node --test test/*.test.js", "replay": "node replay.js" },
   "dependencies": { "kafkajs": "^2.2.4" },
   "license": "MIT"
 }
