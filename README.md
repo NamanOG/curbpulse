@@ -2,7 +2,11 @@
 
 # CurbPulse
 
-Air traffic control for the curb. CurbPulse watches delivery vans' live GPS and their next planned stop, sees when two vans are about to arrive at the same small loading zone, and warns the later one before it gets there. The dispatcher (or auto mode) can swap its stops around or send it to a nearby zone with room. No cameras or street sensors, just GPS streamed through Condense.
+Air traffic control for the curb.
+
+A delivery van in central Bengaluru gets to its stop, finds the two loading spaces taken, and spends the next five minutes circling the block or double parked with its hazards on. Every dispatcher already knows where each van is going next. Nobody puts that together with where the other vans are going.
+
+CurbPulse does. It joins live van GPS with each van's next planned stop, works out who reaches each small loading zone first, and warns the van that's going to find it full, a few minutes before it gets there. The dispatcher taps once (or turns on auto) and the van swaps its next two stops or parks at a zone nearby with room. No cameras, no street sensors, just GPS streamed through Condense.
 
 Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 
@@ -13,6 +17,18 @@ Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 - **Curbs nobody mapped.** Spots where several vans keep stopping for a while get picked up automatically. Useful in cities like Bengaluru where most loading spots aren't marked.
 
 Parked counts are observed. Arrivals and waits are predictions and are labelled that way. It never says a bay is free.
+
+## Does it help?
+
+`node scripts/impact.mjs 3 <seed>` plays the same 3 hour shift for 8 vans twice, once ignoring the alerts and once following them.
+
+| seed | time lost at the curb, alerts ignored | alerts followed | less |
+|---|---|---|---|
+| 7 | 149 min | 96 min | 35% |
+| 11 | 142 min | 80 min | 44% |
+| 23 | 142 min | 108 min | 24% |
+
+Same number of drops either way. It's a simulation, so read it as "this is the size of the problem", not a promise.
 
 ## How it works
 
