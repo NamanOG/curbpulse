@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+/*
+  CurbPulse is a dispatch console you watch for hours, so it's dark like asphalt.
+  The one bright colour is kerb paint: the black and yellow stripes on Indian kerbs.
+  Status colours only mean status.
+*/
+:root {
+  --asphalt: #121315;
+  --asphalt-2: #17181b;
+  --asphalt-3: #1e2024;
+  --line: #2a2d32;
+  --line-strong: #3a3e45;
+
+  --fg: #eceae4;
+  --fg-muted: #a8a59c;
+  --fg-subtle: #8b887f;
+
+  --kerb: #f2c230;
+  --kerb-ink: #16130a;
+
+  --ok: #49b882;
+  --busy: #e0a43a;
+  --clash: #e5534b;
+  --found: #7fb8e6;
+
+  --radius: 6px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --color-asphalt: var(--asphalt);
+  --color-asphalt-2: var(--asphalt-2);
+  --color-asphalt-3: var(--asphalt-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-kerb: var(--kerb);
+  --color-kerb-ink: var(--kerb-ink);
+  --color-ok: var(--ok);
+  --color-busy: var(--busy);
+  --color-clash: var(--clash);
+  --color-found: var(--found);
+  --font-sans: var(--font-overpass), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-overpass-mono), ui-monospace, monospace;
+}
+
+html { color-scheme: dark; background: var(--asphalt); }
+body {
+  background: var(--asphalt);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+:focus-visible { outline: 2px solid var(--kerb); outline-offset: 2px; border-radius: 4px; }
+
+/* kerb paint, used for capacity bars and the logo mark */
+.kerb-stripes { background: repeating-linear-gradient(-45deg, var(--kerb) 0 5px, #0d0d0d 5px 10px); }
+
+/* van markers glide between gps points so you can follow them by eye */
+.van-marker { transition: transform 1.9s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .van-marker { transition: none; }
+  .enter { animation: none !important; }
+}
+@keyframes enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.enter { animation: enter 220ms var(--ease-out); }
+
+.maplibregl-ctrl-attrib { background: rgb(18 19 21 / 0.7) !important; color: var(--fg-subtle); font-size: 10px; }
+.maplibregl-ctrl-attrib a { color: var(--fg-muted) !important; }
+.maplibregl-ctrl-group { background: var(--asphalt-3) !important; border: 1px solid var(--line); }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--line) !important; }
+.maplibregl-ctrl-icon { filter: invert(0.85); }

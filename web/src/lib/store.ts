@@ -1,0 +1,87 @@
+// keeps the dashboard's picture of the street up to date from the event stream
+import type { Clash, CurbEvent, FleetStats, LogLine, Snapshot, Spot, Van, ZoneState } from './types';
+
+export type State = {
+  zones: Record<string, ZoneState>;
+  vans: Record<string, Van>;
+  clashes: Record<string, Clash>;
+  spots: Record<string, Spot>;
+  stats: FleetStats | null;
+  log: LogLine[];
+  lastEventAt: number | null;
+};
+
+export const empty: State = { zones: {}, vans: {}, clashes: {}, spots: {}, stats: null, log: [], lastEventAt: null };
+
+const byKey = <T,>(list: T[], key: (t: T) => string) => Object.fromEntries(list.map((x) => [key(x), x]));
+
+export function fromSnapshot(s: Snapshot): State {
+  return {
+    zones: byKey(s.zones, (z) => z.zoneId),
+    vans: byKey(s.vans, (v) => v.vehicleId),
+    clashes: byKey(s.clashes, (c) => c.vehicleId),
+    spots: byKey(s.spots, (p) => p.spotId),
+    stats: s.stats,
+    log: [],
+    lastEventAt: Date.now(),
+  };
+}
+
+const mins = (s: number) => `${Math.max(1, Math.round(s / 60))} min`;
+
+function addLog(log: LogLine[], line: LogLine) {
+  return [line, ...log].slice(0, 40);
+}
+
+export function apply(st: State, e: CurbEvent): State {
+  const next = { ...st, lastEventAt: Date.now() };
+  switch (e.type) {
+    case 'position': {
+      const prev = st.vans[e.vehicleId];
+      next.vans = { ...st.vans, [e.vehicleId]: { ...prev, vehicleId: e.vehicleId, lat: e.lat, lon: e.lon, speed: e.speed, heading: e.heading, zoneId: prev?.zoneId ?? null, ts: e.ts } };
+      return next;
+    }
+    case 'zone_entered':
+    case 'zone_left': {
+      const prev = st.vans[e.vehicleId];
+      if (prev) next.vans = { ...st.vans, [e.vehicleId]: { ...prev, zoneId: e.type === 'zone_entered' ? e.zoneId : null } };
+      return next;
+    }
+    case 'zone_stopped': {
+      const z = st.zones[e.zoneId];
+      next.log = addLog(st.log, { id: `${e.vehicleId}-${e.ts}`, ts: e.ts, kind: 'stop', text: `${e.vehicleId} parked at ${z?.name ?? e.zoneId}` });
+      return next;
+    }
+    case 'zone_state':
+      next.zones = { ...st.zones, [e.zoneId]: e };
+      return next;
+    case 'fleet_stats':
+      next.stats = e;
+      return next;
+    case 'clash_predicted': {
+      const isNew = st.clashes[e.vehicleId]?.zoneId !== e.zoneId;
+      next.clashes = { ...st.clashes, [e.vehicleId]: e };
+      if (isNew) next.log = addLog(st.log, { id: `c-${e.vehicleId}-${e.ts}`, ts: e.ts, kind: 'clash', text: `${e.vehicleId} would find ${e.zoneName} full, about ${mins(e.waitS)} wait` });
+      return next;
+    }
+    case 'clash_cleared': {
+      const { [e.vehicleId]: _gone, ...rest } = st.clashes;
+      next.clashes = rest;
+      return next;
+    }
+    case 'clash_averted': {
+      const { [e.vehicleId]: was, ...rest } = st.clashes;
+      next.clashes = rest;
+      const to = was?.to?.name ?? e.toStopId;
+      next.log = addLog(st.log, { id: `a-${e.vehicleId}-${e.ts}`, ts: e.ts ?? new Date().toISOString(), kind: 'averted', text: `${e.vehicleId} sent to ${to} instead of ${was?.zoneName ?? e.zoneId}${e.savedS > 0 ? `, saves about ${mins(e.savedS)}` : ''}` });
+      return next;
+    }
+    case 'spot_discovered': {
+      next.spots = { ...st.spots, [e.spotId]: e };
+      if (e.first) next.log = addLog(st.log, { id: `s-${e.spotId}`, ts: new Date().toISOString(), kind: 'spot', text: `New curb found: ${e.vans} vans have stopped at the same unmapped spot` });
+      return next;
+    }
+    default:
+      return st;
+  }
+}
