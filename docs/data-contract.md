@@ -38,12 +38,39 @@ Started sending once the connector had the SASL password (not the portal login).
 
 Message key = deviceId.
 
-## Events (`glyphcode_curbpulse_events`), draft
+## Dispatch plan (`glyphcode_dispatch_plan`)
+
+Written by the generator when a van leaves a stop, and for every van once a minute. Key = deviceId.
+
+```json
+{"deviceId":"VAN-03","nextStopId":"church-st","nextLat":12.9752,"nextLon":77.6031,"afterStopId":"st-marks-rd","afterName":"St Mark's Road","afterLat":12.9735,"afterLon":77.6005,"timestamp":"...","source":"curbpulse-dispatch"}
+```
+
+A real fleet's dispatch system knows this already, so it's fair game.
+
+## Commands (`glyphcode_dispatch_commands`)
+
+Written by the dashboard, read by the generator. `{"type":"reroute","vehicleId":"VAN-03","toStopId":"st-marks-rd","ts":"...","by":"dashboard"}`. If `toStopId` is the van's stop after next, the two get swapped. Otherwise it replaces the next stop.
+
+## Events (`glyphcode_curbpulse_events`)
 
 One topic, `type` tells you what it is.
 
-- `position`: `vehicleId, ts, lat, lon, speed`
+- `position`: `vehicleId, ts, lat, lon, speed, heading`
 - `zone_entered` / `zone_stopped` / `zone_left`: `vehicleId, zoneId, ts, dwellSec`
-- `zone_state`: `zoneId, ts, vansNow, arrivals15m, avgDwellSec, expectedNext15m, confidence, pressure (low|medium|high), suggestion`
+- `zone_state` (every 5 s per zone): `zoneId, name, lat, lon, radiusM, capacity, vansNow, arrivals15m, avgDwellSec, incoming, expectedNext15m, peak10m, confidence, coverage, pressure (low|medium|full|high), suggestion`
+- `clash_predicted`: `vehicleId, zoneId, zoneName, etaS, busyAtEta, capacity, waitS, action (swap|reroute|hold), to {stopId, name}, costS, extraDriveS, walkS, savedS, confidence`. Sent when it's new or the advice changes.
+- `clash_cleared`: `vehicleId, zoneId, why`
+- `clash_averted`: `vehicleId, zoneId, toStopId, savedS` when the van's plan moves off the zone we warned about
+- `spot_discovered`: `spotId, lat, lon, stops, vans, avgDwellSec, first`
+- `fleet_stats` (every 5 s): `vans, moving, parked, wastedS, circlingS, doubleParkedS, savedS, clashesPredicted, clashesAverted, clashesActive, spotsFound`
 
-`vansNow` is what we actually see. `expectedNext15m` is a guess and is shown as one. We never say a bay is free.
+`vansNow` is what we actually see. Everything about the future is a guess and is shown as one. We never say a bay is free.
+
+## How a clash is worked out
+
+1. Each van's ETA to its next stop = distance / max(speed, 15 km/h).
+2. For each zone, vans parked now stay for the average dwell seen there (5 min until we've seen some), and planned arrivals take a space from their ETA.
+3. Walk vans in ETA order. If a zone's spaces are all taken at a van's ETA, and the first one frees up more than a minute later, that's a clash.
+4. Options, cheapest wins: wait (cost = wait), swap with the stop after (cost = extra driving), park at a zone under 900 m away with room (extra driving + walking there and back).
+5. An alert only clears after 30 s of looking fine, so it doesn't flicker.
