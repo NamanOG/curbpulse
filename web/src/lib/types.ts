@@ -41,6 +41,7 @@ export type Clash = {
   walkS: number;
   savedS: number;
   confidence: 'low' | 'medium';
+  seenAt?: number; // when this browser got it, for the countdown
 };
 
 export type FleetStats = {

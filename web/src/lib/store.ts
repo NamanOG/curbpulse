@@ -19,7 +19,7 @@ export function fromSnapshot(s: Snapshot): State {
   return {
     zones: byKey(s.zones, (z) => z.zoneId),
     vans: byKey(s.vans, (v) => v.vehicleId),
-    clashes: byKey(s.clashes, (c) => c.vehicleId),
+    clashes: byKey(s.clashes.map((c) => ({ ...c, seenAt: Date.now() })), (c) => c.vehicleId),
     spots: byKey(s.spots, (p) => p.spotId),
     stats: s.stats,
     log: [],
@@ -60,7 +60,7 @@ export function apply(st: State, e: CurbEvent): State {
       return next;
     case 'clash_predicted': {
       const isNew = st.clashes[e.vehicleId]?.zoneId !== e.zoneId;
-      next.clashes = { ...st.clashes, [e.vehicleId]: e };
+      next.clashes = { ...st.clashes, [e.vehicleId]: { ...e, seenAt: Date.now() } };
       if (isNew) next.log = addLog(st.log, { id: `c-${e.vehicleId}-${e.ts}`, ts: e.ts, kind: 'clash', text: `${e.vehicleId} would find ${e.zoneName} full, about ${mins(e.waitS)} wait` });
       return next;
     }
