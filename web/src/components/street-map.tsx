@@ -86,7 +86,7 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
       framed.current = true;
       const b = new maplibregl.LngLatBounds();
       zs.forEach((z) => b.extend([z.lon, z.lat]));
-      m.fitBounds(b, { padding: { top: 70, bottom: 50, left: 50, right: 50 }, maxZoom: 16, duration: 0 });
+      m.fitBounds(b, { padding: { top: 80, bottom: 90, left: 60, right: 60 }, maxZoom: 16, duration: 0 });
     }
 
     // zone names sit under each circle
