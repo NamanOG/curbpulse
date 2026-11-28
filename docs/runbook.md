@@ -1,15 +1,17 @@
 # Runbook
 
-## Running now (28 Nov, 4 PM)
-All in the GlyphCode Condense workspace, all writing to the shared Kafka:
+## Running now (28 Nov, 4:30 PM)
+All in the GlyphCode Condense workspace, all on the shared Kafka:
 
 | what | type | reads | writes |
 |---|---|---|---|
 | glyphcode-telematics-sim | Data Simulator (Telematics) | | glyphcode_telemetry_raw |
-| curbpulse-vans (app `curbpulsegenerator`) | custom Input Connector | | glyphcode_telemetry_raw |
-| curbpulse-transform (app `curbpulse`) | custom Transform | glyphcode_telemetry_raw | glyphcode_curbpulse_events |
+| curbpulse-vans-v2 (app `curbpulsegenerator` 0.2.0) | custom Input Connector | glyphcode_dispatch_commands | glyphcode_telemetry_raw, glyphcode_dispatch_plan |
+| curbpulse-transform-v2 (app `curbpulse` 0.2.0) | custom Transform | glyphcode_telemetry_raw, glyphcode_dispatch_plan | glyphcode_curbpulse_events, glyphcode_dispatch_commands |
 
-v0.2.0 of both apps (clash alerts, dispatch plan/commands) is published, waiting on deploy. New topics: glyphcode_dispatch_plan, glyphcode_dispatch_commands.
+Transform HTTP is public at `https://app.condense.io/d9274d42-c231-40bb-9b00-2569e189a24a` (Condense calls it "Ingress Path", it's under Environment Variables on the deployed connector). Add `/health`, `/state` or `/events` (SSE).
+
+Checked 5 min after deploy: /state had 5 zone_state, fleet_stats with 8 vans, and a clash_predicted for VAN-07 at Church Street.
 
 Checked: positions and zone_state show up in glyphcode_curbpulse_events within a minute of deploy (Kafka portal > Messaging > Batch fetch, group glyphcode_inspect).
 
