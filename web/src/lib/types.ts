@@ -92,4 +92,4 @@ export type CurbEvent = ZoneState | Clash | FleetStats | Spot | Position | ZoneV
 export type Snapshot = { zones: ZoneState[]; stats: FleetStats | null; clashes: Clash[]; vans: Van[]; spots: Spot[] };
 
 // one line in the activity log
-export type LogLine = { id: string; ts: string; kind: 'averted' | 'clash' | 'spot' | 'stop'; text: string };
+export type LogLine = { id: string; ts: string; kind: 'averted' | 'clash' | 'spot' | 'stop' | 'sent'; text: string; at?: number };
