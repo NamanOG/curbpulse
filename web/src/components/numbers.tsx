@@ -1,27 +1,26 @@
 import type { FleetStats } from '@/lib/types';
 import { minutes } from '@/lib/format';
 
-// the three numbers that matter: time lost at the curb, time we saved, clashes we stopped
+// the three numbers that matter
 export function Numbers({ stats }: { stats: FleetStats | null }) {
   return (
-    <div className="grid grid-cols-3 border-b border-line">
-      <Figure label="Lost at the curb" value={minutes(stats?.wastedS)} unit="min" note={stats ? `${minutes(stats.circlingS)} circling, ${minutes(stats.doubleParkedS)} double parked` : 'waiting for data'} tone="clash" />
-      <Figure label="Saved by alerts" value={minutes(stats?.savedS)} unit="min" note="estimated wait avoided" tone="ok" />
-      <Figure label="Clashes avoided" value={stats ? String(stats.clashesAverted) : '–'} unit={stats ? `of ${stats.clashesPredicted}` : ''} note={stats ? `${stats.spotsFound} new curbs found` : ''} />
-    </div>
+    <dl className="grid grid-cols-3 border-b border-line">
+      <Figure label="Lost" value={minutes(stats?.wastedS)} unit="min" tone="text-clash"
+        title={stats ? `${minutes(stats.circlingS)} min circling for space, ${minutes(stats.doubleParkedS)} min double parked` : undefined} />
+      <Figure label="Saved" value={minutes(stats?.savedS)} unit="min" tone="text-ok" title="Estimated waiting avoided by following alerts" />
+      <Figure label="Avoided" value={stats ? String(stats.clashesAverted) : '–'} unit={stats ? `/ ${stats.clashesPredicted}` : ''} title="Clashes avoided out of clashes predicted" />
+    </dl>
   );
 }
 
-function Figure({ label, value, unit, note, tone }: { label: string; value: string; unit: string; note: string; tone?: 'ok' | 'clash' }) {
-  const color = tone === 'ok' ? 'text-ok' : tone === 'clash' ? 'text-clash' : 'text-fg';
+function Figure({ label, value, unit, tone = 'text-ink', title }: { label: string; value: string; unit: string; tone?: string; title?: string }) {
   return (
-    <div className="border-r border-line px-4 py-3 last:border-r-0">
-      <div className="text-[11.5px] text-fg-subtle">{label}</div>
-      <div className="mt-1 flex items-baseline gap-1">
-        <span className={`num text-[26px] font-medium leading-none ${color}`}>{value}</span>
-        <span className="text-[12px] text-fg-subtle">{unit}</span>
-      </div>
-      <div className="mt-1.5 text-[11px] leading-snug text-fg-subtle">{note}</div>
+    <div className="border-r border-line px-5 py-4 last:border-r-0 max-sm:px-4" title={title}>
+      <dt className="label">{label}</dt>
+      <dd className="mt-1.5 flex items-baseline gap-1">
+        <span className={`num text-[28px] font-medium leading-none ${tone}`}>{value}</span>
+        <span className="text-[12px] text-ink-3">{unit}</span>
+      </dd>
     </div>
   );
 }

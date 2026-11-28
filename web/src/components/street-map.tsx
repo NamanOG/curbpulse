@@ -9,24 +9,24 @@ import type { Pressure } from '@/lib/types';
 
 const CENTER: [number, number] = [77.6035, 12.9785];
 
-// carto's dark basemap, no key needed. if it doesn't load the map is just dark, everything else still works.
+// carto's light basemap (positron), no key needed. if it doesn't load the map is just dark, everything else still works.
 const STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
     base: {
       type: 'raster',
-      tiles: ['a', 'b', 'c', 'd'].map((s) => `https://${s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png`),
+      tiles: ['a', 'b', 'c', 'd'].map((s) => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`),
       tileSize: 256,
       attribution: '© OpenStreetMap contributors © CARTO',
     },
   },
   layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#101113' } },
-    { id: 'base', type: 'raster', source: 'base', paint: { 'raster-opacity': 0.9, 'raster-saturation': -0.6 } },
+    { id: 'bg', type: 'background', paint: { 'background-color': '#ecebe6' } },
+    { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -1 } },
   ],
 };
 
-const PRESSURE_COLOR: Record<Pressure, string> = { low: '#49b882', medium: '#9fb84a', full: '#e0a43a', high: '#e5534b' };
+const PRESSURE_COLOR: Record<Pressure, string> = { low: '#1f8a4c', medium: '#1f8a4c', full: '#b9770e', high: '#d0433b' };
 
 function circle(lon: number, lat: number, radiusM: number, steps = 48): [number, number][] {
   const pts: [number, number][] = [];
@@ -56,15 +56,16 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
     if (!el.current) return;
     const m = new maplibregl.Map({ container: el.current, style: STYLE, center: CENTER, zoom: 14.6, attributionControl: { compact: true }, dragRotate: false });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-    m.on('load', () => {
+    // style.load, not load: load waits for basemap tiles, and our layers shouldn't depend on them
+    m.once('style.load', () => {
       m.addSource('zones', { type: 'geojson', data: fc([]) });
       m.addSource('links', { type: 'geojson', data: fc([]) });
       m.addSource('spots', { type: 'geojson', data: fc([]) });
-      m.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
+      m.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.16 } });
       m.addLayer({ id: 'zone-line', type: 'line', source: 'zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
-      m.addLayer({ id: 'links', type: 'line', source: 'links', paint: { 'line-color': '#e5534b', 'line-width': 2, 'line-dasharray': [2, 2] } });
-      m.addLayer({ id: 'spot-halo', type: 'circle', source: 'spots', paint: { 'circle-radius': 14, 'circle-color': '#7fb8e6', 'circle-opacity': 0.15, 'circle-stroke-color': '#7fb8e6', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8 } });
-      m.addLayer({ id: 'spot-dot', type: 'circle', source: 'spots', paint: { 'circle-radius': 3.5, 'circle-color': '#7fb8e6' } });
+      m.addLayer({ id: 'links', type: 'line', source: 'links', paint: { 'line-color': '#d0433b', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
+      m.addLayer({ id: 'spot-halo', type: 'circle', source: 'spots', paint: { 'circle-radius': 14, 'circle-color': '#2f6fb3', 'circle-opacity': 0.1, 'circle-stroke-color': '#2f6fb3', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8 } });
+      m.addLayer({ id: 'spot-dot', type: 'circle', source: 'spots', paint: { 'circle-radius': 3.5, 'circle-color': '#2f6fb3' } });
       // markers glide between gps points, but not while the map itself is moving
       m.on('movestart', () => el.current?.classList.add('map-moving'));
       m.on('moveend', () => el.current?.classList.remove('map-moving'));
@@ -86,7 +87,7 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
       framed.current = true;
       const b = new maplibregl.LngLatBounds();
       zs.forEach((z) => b.extend([z.lon, z.lat]));
-      m.fitBounds(b, { padding: { top: 80, bottom: 90, left: 60, right: 60 }, maxZoom: 16, duration: 0 });
+      m.fitBounds(b, { padding: { top: 70, bottom: 120, left: 70, right: 70 }, maxZoom: 15.6, duration: 0 });
     }
 
     // zone names sit under each circle
@@ -135,16 +136,17 @@ export function StreetMap({ state, focus, onPick }: { state: State; focus: strin
       </div>
       <style>{`
         .van-marker { background: none; border: 0; padding: 0; cursor: pointer; }
-        .van-tag { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 4px;
+        .van-tag { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 5px;
           font: 600 11px/1 var(--font-overpass-mono), monospace; font-variant-numeric: tabular-nums;
-          background: #eceae4; color: #121315; box-shadow: 0 1px 0 rgb(0 0 0 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.4); }
-        .van-tag[data-status="parked"] { background: #3a3e45; color: #eceae4; }
-        .van-tag[data-status="clash"] { background: #e5534b; color: #fff; }
+          background: #16171a; color: #fbfaf7; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
+        .van-tag[data-status="parked"] { background: #fbfaf7; color: #16171a; box-shadow: 0 0 0 1px #cfccc3; }
+        .van-tag[data-status="clash"] { background: #d0433b; color: #fff; }
+        .van-tag[data-focus="true"] { outline: 2px solid #16171a; outline-offset: 2px; }
         .map-moving .van-marker { transition: none; }
-        .zone-label { display: flex; gap: 6px; align-items: baseline; pointer-events: none; padding: 2px 6px; border-radius: 4px;
-          background: rgb(18 19 21 / 0.82); font: 600 11px/1.3 var(--font-overpass), sans-serif; color: #eceae4; white-space: nowrap; }
-        .zone-label b { font-family: var(--font-overpass-mono), monospace; font-weight: 600; color: #a8a59c; }
-        .van-tag[data-focus="true"] { outline: 2px solid var(--kerb); outline-offset: 2px; }
+        .zone-label { display: flex; gap: 6px; align-items: baseline; pointer-events: none; padding: 2px 7px; border-radius: 5px;
+          background: rgb(251 250 247 / 0.92); box-shadow: 0 0 0 1px #e0ded7; font: 600 11.5px/1.35 var(--font-overpass), sans-serif; color: #16171a; white-space: nowrap; }
+        @media (max-width: 640px) { .zone-label { display: none; } }
+        .zone-label b { font-family: var(--font-overpass-mono), monospace; font-weight: 500; color: #6f6e68; }
       `}</style>
     </div>
   );
