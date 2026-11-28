@@ -2,104 +2,79 @@
 @import 'maplibre-gl/dist/maplibre-gl.css';
 
 /*
-  One evening on a Bengaluru street, seen from the dispatcher's desk.
-  The street is warm and dark, lit by sodium lamps. Alerts are paper strips you can hold,
-  like the flight strips in a control tower. Yellow and black is the painted kerb.
-  Colour still only means something: green room, amber filling up, red clash, blue a curb we found.
+  solid = something we saw. outlined = something we expect. red = a predicted conflict.
+  that's the whole system, see docs/CURBPULSE_DESIGN_DIRECTION.md
 */
 :root {
-  --night: #120f0c;
-  --night-2: #1a1612;
-  --night-3: #252019;
-  --rule: rgb(241 230 207 / 0.1);
-  --rule-strong: rgb(241 230 207 / 0.2);
+  --ground: #ebe8e1;
+  --panel: #ffffff;
+  --sunk: #f5f3ef;
+  --line: #d9d5cc;
+  --line-strong: #b9b3a8;
 
-  --cream: #f3e9d4;
-  --cream-2: #cbbea6;
-  --cream-3: #978a76;
+  --ink: #17191c;
+  --ink-2: #454a51;
+  --ink-3: #62666d;
 
-  --paper: #f0e4c9;
-  --paper-ink: #2a1b10;
-  --paper-ink-2: #6b5540;
-  --paper-rule: rgb(42 27 16 / 0.16);
-
-  --kerb: #f3b632;
-  --kerb-ink: #1a1208;
-  --ok: #74c47a;
-  --busy: #f09a3a;
-  --clash: #e8573d;
-  --found: #83b6df;
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --conflict: #c4361a;
+  --conflict-soft: #fbece8;
+  --found: #a8186f;
+  --found-soft: #f8e8f2;
 }
 
 @theme inline {
-  --color-night: var(--night);
-  --color-night-2: var(--night-2);
-  --color-night-3: var(--night-3);
-  --color-rule: var(--rule);
-  --color-rule-strong: var(--rule-strong);
-  --color-cream: var(--cream);
-  --color-cream-2: var(--cream-2);
-  --color-cream-3: var(--cream-3);
-  --color-paper: var(--paper);
-  --color-paper-ink: var(--paper-ink);
-  --color-paper-ink-2: var(--paper-ink-2);
-  --color-paper-rule: var(--paper-rule);
-  --color-kerb: var(--kerb);
-  --color-kerb-ink: var(--kerb-ink);
-  --color-ok: var(--ok);
-  --color-busy: var(--busy);
-  --color-clash: var(--clash);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-conflict: var(--conflict);
+  --color-conflict-soft: var(--conflict-soft);
   --color-found: var(--found);
-  --font-sans: var(--font-overpass), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-overpass-mono), ui-monospace, monospace;
-  --font-serif: var(--font-instrument), Georgia, serif;
+  --color-found-soft: var(--found-soft);
+
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
+
+  /* the scale, 1.2 from 14. nothing in between */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-md: 17px;
+  --text-md--line-height: 22px;
+  --text-lg: 20px;
+  --text-lg--line-height: 24px;
+  --text-xl: 24px;
+  --text-xl--line-height: 28px;
 }
 
-html { color-scheme: dark; background: var(--night); }
-body { background: var(--night); color: var(--cream); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-3); }
-.serif { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.01em; }
+html { background: var(--ground); color-scheme: light; }
+body { background: var(--ground); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
 
-:focus-visible { outline: 2px solid var(--kerb); outline-offset: 2px; border-radius: 4px; }
-::selection { background: var(--kerb); color: var(--kerb-ink); }
+/* anything curbpulse measured or worked out */
+.data { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-/* the painted kerb */
-.kerb-stripe { background: repeating-linear-gradient(90deg, var(--kerb) 0 16px, #0e0b08 16px 32px); }
-@keyframes kerb-roll { to { background-position: 32px 0; } }
-.kerb-live { animation: kerb-roll 2s linear infinite; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+::selection { background: var(--ink); color: var(--panel); }
 
-/* paper, for the strips and the note. a little tooth so it doesn't read as a flat box */
-.paper {
-  background-color: var(--paper);
-  background-image:
-    radial-gradient(rgb(42 27 16 / 0.05) 1px, transparent 1px),
-    radial-gradient(rgb(255 255 255 / 0.35) 1px, transparent 1px);
-  background-size: 7px 7px, 11px 11px;
-  background-position: 0 0, 3px 4px;
-  color: var(--paper-ink);
-  box-shadow: 0 1px 1px rgb(0 0 0 / 0.35), 0 10px 18px -10px rgb(0 0 0 / 0.7);
-}
+/* a bay: solid if a van is parked there now, outlined if one is expected */
+.bay { display: inline-block; width: 10px; height: 10px; border-radius: 1px; box-sizing: border-box; }
+.bay-now { background: var(--ink); }
+.bay-expected { border: 1.5px dashed var(--ink-2); }
+.bay-empty { border: 1.5px solid var(--line-strong); }
+.bay-over { border: 1.5px dashed var(--conflict); }
+.bay-over-now { background: var(--conflict); }
 
-.soon-stripes { background: repeating-linear-gradient(-45deg, rgb(243 182 50 / 0.55) 0 3px, transparent 3px 6px); }
+@keyframes slide-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.slide-in { animation: slide-in 220ms cubic-bezier(0.2, 0, 0.38, 0.9); }
+@media (prefers-reduced-motion: reduce) { .slide-in { animation: none; } }
 
-@keyframes ping { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.8); opacity: 0; } }
+.maplibregl-ctrl-attrib { font-size: 12px; }
+.maplibregl-ctrl-group { border-radius: 4px !important; box-shadow: 0 0 0 1px var(--line-strong) !important; }
+.maplibregl-ctrl-group button { width: 36px !important; height: 36px !important; }
 
-@keyframes enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.enter { animation: enter 240ms var(--ease-out); }
-
-@media (prefers-reduced-motion: reduce) {
-  .kerb-live { animation: none; }
-  .enter { animation: none !important; }
-}
-
-.maplibregl-ctrl-attrib { background: rgb(18 15 12 / 0.7) !important; color: var(--cream-3); font-size: 10px; }
-.maplibregl-ctrl-attrib a { color: var(--cream-3) !important; }
-.maplibregl-ctrl-attrib-button { filter: invert(0.85); }
-.maplibregl-ctrl-group { background: var(--night-2) !important; border: 1px solid var(--rule-strong) !important; box-shadow: none !important; }
-.maplibregl-ctrl-group button + button { border-top-color: var(--rule-strong) !important; }
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(0.88) sepia(0.3); }
-
-.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
