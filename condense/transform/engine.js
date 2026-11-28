@@ -333,7 +333,7 @@ export function createEngine(zones, opts = {}) {
       const pressure = load > 1 ? 'high' : load >= 1 ? 'full' : load >= 0.5 ? 'medium' : 'low';
 
       res.push({
-        type: 'zone_state', zoneId: zone.id, name: zone.name, ts: new Date(nowMs).toISOString(),
+        type: 'zone_state', zoneId: zone.id, name: zone.name, lat: zone.lat, lon: zone.lon, radiusM: zone.radiusM, ts: new Date(nowMs).toISOString(),
         capacity: zone.capacity, vansNow, arrivals15m: arrivals.length, avgDwellSec, incoming, expectedNext15m, peak10m,
         confidence: +confidence.toFixed(2), coverage: dwells.length >= 3 ? 'ok' : 'low', pressure,
       });
