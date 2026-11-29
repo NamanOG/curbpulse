@@ -34,6 +34,8 @@ Same number of drops either way. It's a simulation, so read it as "this is the s
 
 ## How it works
 
+![architecture](docs/architecture.png)
+
 ```
 gps generator --gps--> glyphcode_telemetry_raw  --+
    (Condense)  --plan-> glyphcode_dispatch_plan  --+--> curbpulse transform --> glyphcode_curbpulse_events --> dashboard (Next.js, SSE)
