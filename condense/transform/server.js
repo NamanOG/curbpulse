@@ -44,7 +44,12 @@ export function createServer({ engine, stats, latest, onCommand }) {
         try {
           const cmd = JSON.parse(body);
           if (cmd.type !== 'reroute' || !cmd.vehicleId || !cmd.toStopId) throw new Error('need type reroute, vehicleId, toStopId');
-          await onCommand({ type: 'reroute', vehicleId: String(cmd.vehicleId), toStopId: String(cmd.toStopId), ts: new Date().toISOString(), by: 'dashboard' });
+          const msg = { type: 'reroute', vehicleId: String(cmd.vehicleId), toStopId: String(cmd.toStopId), ts: new Date().toISOString(), by: 'dashboard' };
+          // tell the engine first, so a plan change that races back can be matched to it,
+          // but it only earns credit once the publish is confirmed below
+          engine.command?.(msg);
+          try { await onCommand(msg); } catch (err) { (engine.commandDone?.(msg, false) ?? []).forEach(push); throw err; }
+          (engine.commandDone?.(msg, true) ?? []).forEach(push);
           res.end(JSON.stringify({ ok: true }));
         } catch (err) { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: err.message })); }
       });

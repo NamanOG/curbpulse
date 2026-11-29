@@ -50,18 +50,18 @@ A real fleet's dispatch system knows this already, so it's fair game.
 
 ## Commands (`glyphcode_dispatch_commands`)
 
-Written by the dashboard, read by the generator. `{"type":"reroute","vehicleId":"VAN-03","toStopId":"st-marks-rd","ts":"...","by":"dashboard"}`. If `toStopId` is the van's stop after next, the two get swapped. Otherwise it replaces the next stop.
+Written by the dashboard, read by the generator. `{"type":"reroute","vehicleId":"VAN-03","toStopId":"st-marks-rd","ts":"...","by":"dashboard"}`. If `toStopId` is the van's stop after next, the two get swapped. Otherwise it replaces the next stop. The transform reads this topic too, so a command published straight to Kafka (the dashboard's kafka mode) is treated as confirmed, same as one sent through the transform's POST /command. Credit needs proof the command came first: the transform must have read it before the plan change, and its `ts` must be at or before the plan change's `timestamp`. If either timestamp is missing, or the command turns up late, there's no credit. Commands older than 5 minutes are ignored.
 
 ## Events (`glyphcode_curbpulse_events`)
 
-One topic, `type` tells you what it is.
+One topic, `type` tells you what it is. Every event the transform writes carries `src` (which transform wrote it, e.g. `curbpulse-transform-v3`). A new transform stays quiet on this topic while an older one is still writing to it, and takes over 30 s after the old one stops, so a cutover never doubles events.
 
 - `position`: `vehicleId, ts, lat, lon, speed, heading`
 - `zone_entered` / `zone_stopped` / `zone_left`: `vehicleId, zoneId, ts, dwellSec`
-- `zone_state` (every 5 s per zone): `zoneId, name, lat, lon, radiusM, capacity, vansNow, arrivals15m, avgDwellSec, incoming, expectedNext15m, peak10m, confidence, coverage, pressure (low|medium|full|high), suggestion`
+- `zone_state` (every 5 s per zone): `zoneId, name, lat, lon, radiusM, capacity, vansNow, arrivals15m, avgDwellSec, incoming, expectedNext15m, peak10m, confidence, coverage, pressure (low|medium|full|high), suggestion, stayS, parkedVans [{vehicleId, forS, leavesInS}], arriving [{vehicleId, etaS}]`. `parkedVans` is what the GPS shows; `leavesInS`, `arriving` and `stayS` (the dwell used for guesses) are predictions. Older transforms don't send the last three, the dashboard copes.
 - `clash_predicted`: `vehicleId, zoneId, zoneName, etaS, busyAtEta, capacity, waitS, action (swap|reroute|hold), to {stopId, name}, costS, extraDriveS, walkS, savedS, confidence`. Sent when it's new or the advice changes.
 - `clash_cleared`: `vehicleId, zoneId, why`
-- `clash_averted`: `vehicleId, zoneId, toStopId, savedS` when the van's plan moves off the zone we warned about
+- `clash_averted`: `vehicleId, zoneId, toStopId, savedS` when the van's plan moves off the zone we warned about to the stop a dashboard command asked for, and only once that command was confirmed published. If the publish fails the command is dropped and no credit is given, even if the plan changes anyway. A plan change with no matching command sends `clash_cleared` with `why: 'plan changed'` instead and takes no credit
 - `spot_discovered`: `spotId, lat, lon, stops, vans, avgDwellSec, first`
 - `fleet_stats` (every 5 s): `vans, moving, parked, wastedS, circlingS, doubleParkedS, savedS, clashesPredicted, clashesAverted, clashesActive, spotsFound`
 

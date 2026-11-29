@@ -93,15 +93,68 @@ export function createEngine(zones, opts = {}) {
     v.plan = { stopId: msg.nextStopId, after: after && typeof after.lat === 'number' ? after : null, ts: msg.timestamp ?? null };
     if (v.last) updateHeading(v, v.last.lat, v.last.lon, v.last.speed);
     const out = [];
-    // van got moved off a zone we warned about = clash avoided
+    // the plan moved off a zone we warned about. that alone proves nothing: vans finish a stop
+    // and move on all the time. it only counts as averted when it matches a command we sent
+    // for that warning. anything else just clears the alert, no credit.
     const c = clashes.get(v.id);
+    const sent = v.sent;
     if (c && prev === c.zoneId && msg.nextStopId !== c.zoneId) {
-      stats.averted++;
-      stats.savedS += c.savedS > 0 ? c.savedS : 0;
       clashes.delete(v.id);
-      out.push({ type: 'clash_averted', vehicleId: v.id, zoneId: c.zoneId, toStopId: msg.nextStopId, savedS: c.savedS, ts: msg.timestamp ?? null });
+      // and the command has to come first in time: sent at or before the plan change says it happened.
+      // no timestamp on either side means we can't prove the order, so no credit.
+      const matches = sent && sent.zoneId === c.zoneId && sent.toStopId === msg.nextStopId && before(sent.ts, msg.timestamp);
+      if (matches && sent.state === 'confirmed') { v.sent = null; out.push(credit(v, c, msg.nextStopId, msg.timestamp)); }
+      // the plan changed before the publish was acknowledged: hold the credit until we know
+      else if (matches && sent.state === 'pending') sent.waiting = { c, toStopId: msg.nextStopId, ts: msg.timestamp ?? null };
+      else out.push({ type: 'clash_cleared', vehicleId: v.id, zoneId: c.zoneId, why: 'plan changed', ts: msg.timestamp ?? null });
     }
+    if (sent && msg.nextStopId === sent.toStopId && !sent.waiting) v.sent = null; // command used up
     return out;
+  }
+
+  const before = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return Number.isFinite(x) && Number.isFinite(y) && x <= y; };
+
+  function credit(v, c, toStopId, ts) {
+    stats.averted++;
+    stats.savedS += c.savedS > 0 ? c.savedS : 0;
+    return { type: 'clash_averted', vehicleId: v.id, zoneId: c.zoneId, toStopId, savedS: c.savedS, ts: ts ?? null };
+  }
+
+  // commands, in three steps. a reroute/swap is about to be published (pending), then the
+  // publish either went through (confirmed) or failed (rejected). credit for a plan change
+  // only ever goes to a confirmed command, so a failed publish can never count as a save.
+  function command(cmd) {
+    if (!cmd?.vehicleId || !cmd.toStopId) return;
+    const v = vanOf(String(cmd.vehicleId));
+    const c = clashes.get(v.id);
+    v.sent = { toStopId: String(cmd.toStopId), zoneId: c?.zoneId ?? null, ts: cmd.ts ?? null, state: 'pending', waiting: null };
+  }
+  function commandDone(cmd, ok) {
+    const v = vans.get(String(cmd?.vehicleId));
+    const sent = v?.sent;
+    if (!sent || sent.toStopId !== String(cmd.toStopId)) return [];
+    const w = sent.waiting;
+    if (!ok) {
+      v.sent = null;
+      return w ? [{ type: 'clash_cleared', vehicleId: v.id, zoneId: w.c.zoneId, why: 'plan changed', ts: w.ts }] : [];
+    }
+    if (w) { v.sent = null; return [credit(v, w.c, w.toStopId, w.ts)]; }
+    sent.state = 'confirmed';
+    return [];
+  }
+
+  // a command read back off the commands topic. it's on the topic, so it was published: confirmed.
+  // this covers commands that never went through our /command (the dashboard's kafka mode).
+  // our own /command publishes show up here too and are already tracked, so they're skipped.
+  function commandSeen(cmd, nowMs = Date.now()) {
+    if (!cmd?.vehicleId || !cmd.toStopId) return [];
+    if (cmd.ts && nowMs - Date.parse(cmd.ts) > 5 * 60_000) return []; // old command replayed from the topic
+    const v = vanOf(String(cmd.vehicleId)), to = String(cmd.toStopId);
+    if (v.sent && v.sent.toStopId === to) return [];
+    // a command that turns up after the plan already changed earns nothing: the clash is gone and
+    // we can't tell the van moved because of it
+    command(cmd);
+    return commandDone(cmd, true);
   }
 
   function addSpotStop(v, lat, lon, durS, ts) {
@@ -329,6 +382,17 @@ export function createEngine(zones, opts = {}) {
       let peak10m = 0;
       for (let t = 0; t <= cfg.clashLookS; t += 30) peak10m = Math.max(peak10m, occ.at(t));
 
+      // the arrival sequence the dashboard draws: who is parked (seen) and who is coming (planned).
+      // leavesInS and etaS are guesses, the parked list itself is observed.
+      const parkedVans = [...stopped.entries()].sort((a, b) => a[1] - b[1]).map(([id, since]) => {
+        const forS = Math.max(0, Math.round((nowMs - since) / 1000));
+        return { vehicleId: id, forS, leavesInS: Math.max(60, Math.round(dwellGuess - forS)) };
+      });
+      const arriving = [...vans.values()]
+        .filter((v) => v.heading?.zoneId === zone.id && v.heading.planned && v.heading.etaS <= cfg.clashLookS && !stopped.has(v.id))
+        .map((v) => ({ vehicleId: v.id, etaS: Math.round(v.heading.etaS) }))
+        .sort((a, b) => a.etaS - b.etaS);
+
       const confidence = Math.min(1, 0.3 + 0.1 * dwells.length);
       const load = Math.max(vansNow, peak10m) / zone.capacity;
       const pressure = load > 1 ? 'high' : load >= 1 ? 'full' : load >= 0.5 ? 'medium' : 'low';
@@ -337,6 +401,7 @@ export function createEngine(zones, opts = {}) {
         type: 'zone_state', zoneId: zone.id, name: zone.name, lat: zone.lat, lon: zone.lon, radiusM: zone.radiusM, ts: new Date(nowMs).toISOString(),
         capacity: zone.capacity, vansNow, arrivals15m: arrivals.length, avgDwellSec, incoming, expectedNext15m, peak10m,
         confidence: +confidence.toFixed(2), coverage: dwells.length >= 3 ? 'ok' : 'low', pressure,
+        stayS: dwellGuess, parkedVans, arriving,
       });
     }
 
@@ -366,5 +431,5 @@ export function createEngine(zones, opts = {}) {
     return [...zonesOut, ...findClashes(nowMs), fleetStats(nowMs)];
   }
 
-  return { process, plan, snapshot, vans, zones: zs, clashes, spots };
+  return { process, plan, command, commandDone, commandSeen, snapshot, vans, zones: zs, clashes, spots };
 }

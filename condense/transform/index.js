@@ -1,5 +1,6 @@
 // the condense app: raw gps + dispatch plans in -> curbpulse events out.
-// reads INPUT_TOPIC and PLAN_TOPIC, runs every message through the engine, writes to OUTPUT_TOPIC.
+// reads INPUT_TOPIC, PLAN_TOPIC and COMMANDS_TOPIC (to credit commands sent straight to kafka), runs every message through the engine, writes to OUTPUT_TOPIC.
+// it also reads OUTPUT_TOPIC, only to hold back while an older transform is still writing there (handoff.js).
 // every SNAPSHOT_MS it also writes zone states, clash alerts and fleet stats.
 // serves the latest state over http (/health, /state, /events as SSE, POST /command) so the
 // dashboard can work even if it can't reach kafka directly. commands go to COMMANDS_TOPIC.
@@ -16,11 +17,13 @@ import { createEngine } from './engine.js';
 import { normalize, inArea } from './normalize.js';
 import { ZONES, IGNORE } from './zones.js';
 import { createServer } from './server.js';
+import { createHandoff } from './handoff.js';
 
 const env = process.env;
 const IN = env.INPUT_TOPIC || 'glyphcode_telemetry_raw';
 const PLAN = env.PLAN_TOPIC ?? 'glyphcode_dispatch_plan';
 const OUT = env.OUTPUT_TOPIC || 'glyphcode_curbpulse_events';
+const SRC = env.SOURCE_ID || 'curbpulse-transform-v3'; // stamped on every event we write, see handoff.js
 const CMD = env.COMMANDS_TOPIC ?? 'glyphcode_dispatch_commands';
 const GROUP = env.GROUP_ID || 'glyphcode_curbpulse_transform';
 const SNAPSHOT_MS = Number(env.SNAPSHOT_MS || 5000);
@@ -29,7 +32,8 @@ const PORT = Number(env.PORT || 8080);
 for (const k of ['KAFKA_BROKERS', 'KAFKA_USERNAME', 'KAFKA_PASSWORD']) if (!env[k]) { console.error(`missing ${k}`); process.exit(1); }
 
 const engine = createEngine(ZONES, { ignore: IGNORE });
-const stats = { in: 0, plans: 0, used: 0, outOfArea: 0, bad: 0, out: 0, commands: 0, startedAt: new Date().toISOString() };
+const handoff = createHandoff({ src: SRC, windowMs: Number(env.HANDOFF_MS || 30_000) });
+const stats = { writing: false, held: 0, in: 0, plans: 0, used: 0, outOfArea: 0, bad: 0, out: 0, commands: 0, startedAt: new Date().toISOString() };
 let lastTs = 0;          // newest gps time we've seen, used as "now" for snapshots
 let latest = [];         // last snapshot
 const vansSeen = new Map();
@@ -52,12 +56,25 @@ const push = api.push;
 
 async function send(events, keyOf) {
   if (!events.length) return;
-  await producer.send({ topic: OUT, messages: events.map((e) => ({ key: keyOf(e), value: JSON.stringify(e) })) });
+  events.forEach(push); // http always has the latest, even while we hold back from the topic
+  // hold back while the old transform still writes, and while we're still replaying old gps (FROM_BEGINNING)
+  stats.writing = handoff.writing() && Date.now() - lastTs < 60_000;
+  if (!stats.writing) { stats.held += events.length; return; }
+  await producer.send({ topic: OUT, messages: events.map((e) => ({ key: keyOf(e), value: JSON.stringify({ ...e, src: SRC }) })) });
   stats.out += events.length;
-  events.forEach(push);
 }
 
 async function onMessage({ topic, message }) {
+  if (topic === OUT) {
+    let e; try { e = JSON.parse(message.value.toString()); } catch { return; }
+    handoff.seen(e, Number(message.timestamp));
+    return;
+  }
+  if (topic === CMD) {
+    let c; try { c = JSON.parse(message.value.toString()); } catch { stats.bad++; return; }
+    await send(engine.commandSeen(c), (e) => e.vehicleId);
+    return;
+  }
   if (topic === PLAN) {
     stats.plans++;
     let p; try { p = JSON.parse(message.value.toString()); } catch { stats.bad++; return; }
@@ -88,11 +105,11 @@ api.server.listen(PORT, () => console.log(`http on ${PORT}`));
 
 await producer.connect();
 await consumer.connect();
-await consumer.subscribe({ topics: PLAN ? [IN, PLAN] : [IN], fromBeginning: env.FROM_BEGINNING === '1' });
+await consumer.subscribe({ topics: [IN, PLAN, CMD, OUT].filter(Boolean), fromBeginning: env.FROM_BEGINNING === '1' });
 await consumer.run({ eachMessage: onMessage });
 setInterval(snapshotTick, SNAPSHOT_MS);
 setInterval(() => console.log(JSON.stringify(stats)), 60_000);
-console.log(`reading ${IN}${PLAN ? ` + ${PLAN}` : ''}, writing ${OUT}, group ${GROUP}`);
+console.log(`reading ${IN}${PLAN ? ` + ${PLAN}` : ''}${CMD ? ` + ${CMD}` : ''}, writing ${OUT}, group ${GROUP}`);
 
 const stop = async () => { await consumer.disconnect().catch(() => {}); await producer.disconnect().catch(() => {}); process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

@@ -51,17 +51,45 @@ test('alert is sent once, not every snapshot', () => {
   assert.equal(e.clashes.size, 1);
 });
 
-test('moving the van to another stop counts as averted', () => {
+test('a plan change only counts as averted when it follows a command we sent', () => {
   const e = createEngine(ZONES);
   park(e, 'A', church);
   e.plan({ deviceId: 'B', nextStopId: 'church-st' });
   e.process(gps('B', 40, church.lat + 0.006, church.lon, 20));
   e.snapshot(t0 + 45_000);
-  const out = e.plan({ deviceId: 'B', nextStopId: 'mg-rd-metro' });
+  e.command({ vehicleId: 'B', toStopId: 'mg-rd-metro', ts: at(46) });
+  e.commandDone({ vehicleId: 'B', toStopId: 'mg-rd-metro' }, true);
+  const out = e.plan({ deviceId: 'B', nextStopId: 'mg-rd-metro', timestamp: at(50) });
   assert.equal(out[0].type, 'clash_averted');
   const stats = e.snapshot(t0 + 50_000).find((x) => x.type === 'fleet_stats');
   assert.equal(stats.clashesAverted, 1);
   assert.equal(stats.clashesPredicted, 1);
+});
+
+test('a plan change nobody asked for clears the alert but takes no credit', () => {
+  const e = createEngine(ZONES);
+  park(e, 'A', church);
+  e.plan({ deviceId: 'B', nextStopId: 'church-st' });
+  e.process(gps('B', 40, church.lat + 0.006, church.lon, 20));
+  e.snapshot(t0 + 45_000);
+  const out = e.plan({ deviceId: 'B', nextStopId: 'mg-rd-metro' }); // normal route progression, no command
+  assert.equal(out[0].type, 'clash_cleared');
+  assert.equal(e.clashes.size, 0);
+  const stats = e.snapshot(t0 + 50_000).find((x) => x.type === 'fleet_stats');
+  assert.equal(stats.clashesAverted, 0);
+  assert.equal(stats.savedS, 0);
+});
+
+test('a command for a different stop does not get credit for an unrelated plan change', () => {
+  const e = createEngine(ZONES);
+  park(e, 'A', church);
+  e.plan({ deviceId: 'B', nextStopId: 'church-st' });
+  e.process(gps('B', 40, church.lat + 0.006, church.lon, 20));
+  e.snapshot(t0 + 45_000);
+  e.command({ vehicleId: 'B', toStopId: 'brigade-rd' });
+  e.commandDone({ vehicleId: 'B', toStopId: 'brigade-rd' }, true);
+  assert.equal(e.plan({ deviceId: 'B', nextStopId: 'mg-rd-metro' })[0].type, 'clash_cleared');
+  assert.equal(e.snapshot(t0 + 50_000).find((x) => x.type === 'fleet_stats').clashesAverted, 0);
 });
 
 test('alert clears when the space frees up', () => {
@@ -121,4 +149,17 @@ test('short stops and the depot are not spots', () => {
     e.process(gps(id, 400, lat, lon, 0));
     assert.ok(!e.process(gps(id, 430, lat + 0.003, lon, 20)).some((x) => x.type === 'spot_discovered'));
   }
+});
+
+test('zone_state carries the arrival sequence: parked vans seen, planned arrivals in eta order', () => {
+  const e = createEngine(ZONES);
+  park(e, 'A', church);
+  e.plan({ deviceId: 'FAR', nextStopId: 'church-st' });
+  e.plan({ deviceId: 'NEAR', nextStopId: 'church-st' });
+  e.process(gps('FAR', 40, church.lat + 0.007, church.lon, 20));
+  e.process(gps('NEAR', 40, church.lat + 0.002, church.lon, 20));
+  const z = e.snapshot(t0 + 45_000).find((x) => x.type === 'zone_state' && x.zoneId === 'church-st');
+  assert.deepEqual(z.parkedVans.map((p) => p.vehicleId), ['A']);
+  assert.ok(z.parkedVans[0].leavesInS >= 60);
+  assert.deepEqual(z.arriving.map((a) => a.vehicleId), ['NEAR', 'FAR']);
 });
