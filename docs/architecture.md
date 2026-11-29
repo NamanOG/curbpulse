@@ -1,6 +1,9 @@
 # Architecture
 
-![architecture](architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="architecture-dark.png">
+  <img alt="CurbPulse architecture: van GPS goes into Kafka in Condense, the transform predicts clashes, the dashboard shows them, and the dispatcher's fix goes back to the van" src="architecture-light.png">
+</picture>
 
 ```
 gps generator --gps--> glyphcode_telemetry_raw  --+

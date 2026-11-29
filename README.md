@@ -42,7 +42,10 @@ Same number of drops either way. It's a simulation, so read it as "this is the s
 
 ## How it works
 
-![architecture](docs/architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img alt="CurbPulse architecture: van GPS goes into Kafka in Condense, the transform predicts clashes, the dashboard shows them, and the dispatcher's fix goes back to the van" src="docs/architecture-light.png">
+</picture>
 
 ```
 gps generator --gps--> glyphcode_telemetry_raw  --+
