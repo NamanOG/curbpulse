@@ -25,6 +25,7 @@
   /* curb yellow: a small brand detail only (the logo's curb, the live dot). never a state */
   --kerb: #e9b730;
   /* zone status: some bay free (green), every bay taken (amber). a van that may wait is --conflict */
+  --move: #2563c9;
   --free: #2e7a4c;
   --busy: #9a6700;
 
@@ -53,6 +54,7 @@
   --found: #e870b6;
   --found-soft: #3a2031;
   --kerb: #e9b730;
+  --move: #7aa7ff;
   --free: #6cc58f;
   --busy: #e0a03c;
   --shadow-rgb: 0, 0, 0;
@@ -73,7 +75,8 @@
     --found: #e870b6;
     --found-soft: #3a2031;
     --kerb: #e9b730;
-    --free: #6cc58f;
+    --move: #7aa7ff;
+  --free: #6cc58f;
     --busy: #e0a03c;
     --shadow-rgb: 0, 0, 0;
     --raised: #3a3d43;
@@ -94,6 +97,7 @@
   --color-found: var(--found);
   --color-found-soft: var(--found-soft);
   --color-kerb: var(--kerb);
+  --color-move: var(--move);
   --color-free: var(--free);
   --color-busy: var(--busy);
   --color-raised: var(--raised);

@@ -4,7 +4,7 @@
 //   zones: a coloured parking P on the spot with a label beside it: the name and, in words, how many bays are free
 //   vans: lucide van on a round puck = moving (a chevron shows which way), rounded square = stopped outside a zone, red = predicted conflict.
 //         vans parked in a zone are counted in its label, not drawn again on top of it
-//   lines: grey dashed = where a van is heading, red dashed = heading into a conflict,
+//   lines: blue dashed = where a van is heading (faint unless picked), red dashed = heading into a conflict,
 //          heavy ink dashes with a white edge = the suggested move to another zone
 //   discovered curbs: lucide map pin with a plus, magenta
 // the map follows the appearance setting: two palettes below, never an inversion
@@ -35,14 +35,14 @@ const LIGHT = {
   casing: '#bdb6aa', rail: '#aaa397', road: '#ffffff', path: '#f4f2ee', place: '#3c4046', text: '#4b4f55', halo: '#f4f2ee',
   ink: '#1e2023', onInk: '#fffdf9', conflict: '#b9412a', found: '#a8186f', panel: '#fffdf9', line: '#cec6b9', ink3: '#686c73',
   kerb: '#e9b730', link: '#6a6f77', labelHalo: '#ffffff', shadow: 'rgba(40,30,15,0.28)',
-  free: '#2e7a4c', busy: '#b07a08', onTone: '#ffffff',
+  free: '#2e7a4c', busy: '#b07a08', onTone: '#ffffff', move: '#2563c9',
 };
 const DARK: Pal = {
   name: 'd', bg: '#17191c', water: '#18252c', park: '#1b221d', building: '#1c1e21', buildingEdge: '#212327', land: '#1a1c1f',
   casing: '#111214', rail: '#383b40', road: '#2f3238', path: '#25282d', place: '#c9c5bd', text: '#a19d96', halo: '#17191c',
   ink: '#eeebe5', onInk: '#17191c', conflict: '#f07a60', found: '#e870b6', panel: '#1d1f22', line: '#474b51', ink3: '#9d9991',
   kerb: '#e9b730', link: '#9d9991', labelHalo: '#141517', shadow: 'rgba(0,0,0,0.6)',
-  free: '#6cc58f', busy: '#e0a03c', onTone: '#17191c',
+  free: '#6cc58f', busy: '#e0a03c', onTone: '#17191c', move: '#7aa7ff',
 };
 
 // what we change on the base map, per layer. used when the style first loads and again when the appearance flips
@@ -97,15 +97,15 @@ function ourPaint(p: Pal): Record<string, Record<string, unknown>> {
   return {
     'zone-fill': { 'fill-color': ['case', ['get', 'over'], p.conflict, p.ink] },
     'zone-line': { 'line-color': ['case', ['get', 'over'], p.conflict, p.ink] },
-    trails: { 'line-color': p.ink },
-    links: { 'line-color': ['case', ['get', 'conflict'], p.conflict, p.link] },
+    trails: { 'line-color': p.move },
+    links: { 'line-color': ['case', ['get', 'conflict'], p.conflict, p.move] },
     'moves-casing': { 'line-color': p.labelHalo },
     moves: { 'line-color': p.ink },
     'moves-sent': { 'line-color': p.ink },
     'move-ends': { 'circle-color': p.panel, 'circle-stroke-color': p.ink },
     selected: { 'circle-color': p.panel, 'circle-stroke-color': p.ink },
     'curb-labels': { 'text-color': p.found, 'text-halo-color': p.labelHalo },
-    'van-labels': { 'text-color': ['case', ['get', 'conflict'], p.conflict, p.ink], 'text-halo-color': p.labelHalo },
+    'van-labels': { 'text-color': ['match', ['get', 'tone'], 'c', p.conflict, 'm', p.move, p.ink3], 'text-halo-color': p.labelHalo },
   };
 }
 
@@ -131,7 +131,7 @@ function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
 
 // a van on the map: lucide's van inside a puck with a soft shadow, like a map pin you can trust.
 // round = moving (a lucide chevron outside shows which way, its own layer so the van never spins),
-// rounded square = stopped. red fill only for a van with a predicted conflict.
+// rounded square = stopped. colour by meaning: blue = on its way, grey = stopped outside a zone, red = may wait.
 function vanIcon(p: Pal, shape: 'circle' | 'square', conflict: boolean) {
   const S = 34;
   return canvas(S, S, (c) => {
@@ -141,8 +141,8 @@ function vanIcon(p: Pal, shape: 'circle' | 'square', conflict: boolean) {
     body(12); c.fillStyle = p.panel; c.fill();
     c.shadowColor = 'transparent';
     if (conflict) { body(14.5); c.strokeStyle = p.conflict; c.lineWidth = 2; c.stroke(); }
-    body(10); c.fillStyle = conflict ? p.conflict : p.ink; c.fill();
-    strokeIcon(c, VAN, m - 6.5, m - 6.5, 13, p.onInk, 2.4);
+    body(10); c.fillStyle = conflict ? p.conflict : shape === 'circle' ? p.move : p.ink3; c.fill();
+    strokeIcon(c, VAN, m - 6.5, m - 6.5, 13, '#ffffff', 2.4);
   });
 }
 
@@ -150,7 +150,7 @@ function headingIcon(p: Pal, conflict: boolean) {
   const S = 44;
   return canvas(S, S, (c) => {
     strokeIcon(c, CHEVRON, S / 2 - 6, -1.5, 12, p.labelHalo, 6);
-    strokeIcon(c, CHEVRON, S / 2 - 6, -1.5, 12, conflict ? p.conflict : p.ink, 3);
+    strokeIcon(c, CHEVRON, S / 2 - 6, -1.5, 12, conflict ? p.conflict : p.move, 3);
   });
 }
 
@@ -324,9 +324,11 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
 
         mm.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ['case', ['get', 'over'], P.conflict, P.ink], 'fill-opacity': 0 } }); // the strip is the zone now; the fill stays only so the area can be tapped
         mm.addLayer({ id: 'zone-line', type: 'line', source: 'zones', paint: { 'line-color': ['case', ['get', 'over'], P.conflict, P.ink], 'line-width': 2, 'line-opacity': ['case', ['get', 'selected'], 0.9, 0] } });
-        mm.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': P.ink, 'line-width': 2, 'line-opacity': 0.22 } });
+        mm.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': P.move, 'line-width': 2.5, 'line-opacity': 0.25 } });
         mm.addLayer({ id: 'links', type: 'line', source: 'links', layout: { 'line-cap': 'round' },
-          paint: { 'line-color': ['case', ['get', 'conflict'], P.conflict, P.link], 'line-width': ['case', ['get', 'conflict'], 2, 1.25], 'line-dasharray': [2, 2] } });
+          // where each van is heading, in its own colour: blue on its way, red when it may wait. the van that's picked
+          // or open in the panel is drawn strong, the rest stay faint so the map doesn't turn into a web of lines
+          paint: { 'line-color': ['case', ['get', 'conflict'], P.conflict, P.move], 'line-width': ['case', ['get', 'conflict'], 3, ['get', 'hi'], 3, 2], 'line-opacity': ['case', ['get', 'conflict'], 0.95, ['get', 'hi'], 0.9, 0.38], 'line-dasharray': [1.6, 1.4] } });
         // the suggested move: where the van that won't fit should go instead, drawn like a painted lane line
         mm.addLayer({ id: 'moves-casing', type: 'line', source: 'moves', layout: { 'line-cap': 'butt' }, paint: { 'line-color': P.labelHalo, 'line-width': 6, 'line-opacity': ['case', ['any', ['get', 'focus'], ['get', 'sent']], 1, 0.5] } });
         mm.addLayer({ id: 'moves', type: 'line', source: 'moves', filter: ['!', ['get', 'sent']], layout: { 'line-cap': 'butt' }, paint: { 'line-color': P.ink, 'line-width': ['case', ['get', 'focus'], 3.5, 2.5], 'line-opacity': ['case', ['get', 'focus'], 1, 0.45], 'line-dasharray': [1.2, 0.8] } });
@@ -347,8 +349,8 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
           layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1, 0] },
           paint: { 'text-color': P.found, 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
         mm.addLayer({ id: 'van-labels', type: 'symbol', source: 'vans-text',
-          layout: { 'symbol-sort-key': ['get', 'rank'], 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.35 },
-          paint: { 'text-color': ['case', ['get', 'conflict'], P.conflict, P.ink], 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
+          layout: { 'symbol-sort-key': ['-', 0, ['get', 'rank']], 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.35 },
+          paint: { 'text-color': ['match', ['get', 'tone'], 'c', P.conflict, 'm', P.move, P.ink3], 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
         // final order: van names, then zone labels (so a zone's words win over a van's number), then the vans on top
         mm.moveLayer('van-heading'); mm.moveLayer('vans');
         mm.moveLayer('zone-labels', 'van-heading'); mm.moveLayer('zone-bays', 'van-heading');
@@ -462,13 +464,14 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
       const inBay = stopped && !!v.zoneId && !conflict && !(s?.kind === 'van' && s.id === v.vehicleId);
       const b = stopped ? null : bearing(trails.current.get(v.vehicleId));
       if (!inBay) vans.push(pt(p[0], p[1], {
-        id: v.vehicleId, label: v.vehicleId.replace('VAN-', ''), conflict, ...(b == null ? {} : { bearing: b }),
+        id: v.vehicleId, label: v.vehicleId.replace('VAN-', ''), conflict, tone: conflict ? 'c' : stopped ? 's' : 'm', ...(b == null ? {} : { bearing: b }),
         icon: `van-${stopped ? 'stopped' : 'moving'}${conflict ? '-conflict' : ''}`,
-        rank: conflict ? 0 : stopped ? 2 : 1,
+        rank: conflict ? 2 : stopped ? 0 : 1, // higher draws on top: a van that may wait is never hidden under another
       }));
       const z = v.heading ? st.zones[v.heading] : null;
       if (z && v.zoneId !== z.zoneId) {
-        links.push({ type: 'Feature', properties: { conflict: st.clashes[v.vehicleId]?.zoneId === z.zoneId }, geometry: { type: 'LineString', coordinates: roadFrom(v.vehicleId, p, [z.lon, z.lat]) } });
+        const hi = (s?.kind === 'van' && s.id === v.vehicleId) || focusRef.current === v.vehicleId;
+        links.push({ type: 'Feature', properties: { conflict: st.clashes[v.vehicleId]?.zoneId === z.zoneId, hi }, geometry: { type: 'LineString', coordinates: roadFrom(v.vehicleId, p, [z.lon, z.lat]) } });
       }
     }
     put(m, 'vans', fc(vans));
@@ -521,8 +524,24 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
     <div className="absolute inset-0 bg-ground">
       {/* maplibre sets position: relative on this one, so it gets its own wrapper */}
       <div ref={el} className="h-full w-full" role="region" aria-label="Street map. Every vehicle, loading zone and discovered curb on it is also listed in the panel." />
+      <Legend />
       <TileNote tiles={tiles} />
     </div>
+  );
+}
+
+// always on the map, so nobody has to open the key to read it. same colours as the marks
+function Legend() {
+  const item = 'flex items-center gap-1.5';
+  return (
+    <ul aria-label="Map colours" className="lift pointer-events-none absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-72px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel/95 px-3 py-2 text-[11.5px] text-ink-2">
+      <li className={item}><span aria-hidden className="size-2.5 shrink-0 rounded-full bg-move" />Van on its way</li>
+      <li className={item}><span aria-hidden className="size-2.5 shrink-0 rounded-full bg-conflict" />May wait</li>
+      <li className={item}><span aria-hidden className="h-0 w-4 shrink-0 border-t-[2.5px] border-dashed border-move" />Where it is heading</li>
+      <li className={item}><span aria-hidden className="h-0 w-4 shrink-0 border-t-[3px] border-dotted border-ink" />Suggested reroute</li>
+      <li className={item}><span aria-hidden className="size-2.5 shrink-0 rounded-[3px] bg-free" />Zone, colour = bays free</li>
+      <li className={item}><span aria-hidden className="size-2.5 shrink-0 rounded-full border-2 border-found" />Curb: vans keep stopping, no zone</li>
+    </ul>
   );
 }
 
@@ -532,7 +551,7 @@ function TileNote({ tiles }: { tiles: Tiles }) {
     : tiles === 'slow' ? 'Street map is slow to load. Zones, vans and curbs are already at their GPS positions.'
     : 'Street map didn’t load (tile server blocked or offline). Zones, vans and curbs are at their real GPS positions, roads aren’t shown.';
   return (
-    <p role="status" className={`lift pointer-events-none absolute bottom-3 left-3 z-10 max-w-[360px] rounded-xl border border-line px-3.5 py-2.5 text-xs max-sm:right-14 ${tiles === 'failed' ? 'bg-panel text-ink' : 'bg-panel/95 text-ink-2'}`}>
+    <p role="status" className={`lift pointer-events-none absolute bottom-24 left-3 z-10 max-w-[360px] rounded-xl border border-line px-3.5 py-2.5 text-xs max-sm:right-14 ${tiles === 'failed' ? 'bg-panel text-ink' : 'bg-panel/95 text-ink-2'}`}>
       {text}
     </p>
   );

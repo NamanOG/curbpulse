@@ -47,7 +47,7 @@ export function MapKey({ wide }: { wide: boolean }) {
             </ul>
             <p className="mt-4 text-xs font-semibold text-ink-3">Lines</p>
             <ul className="mt-2 flex flex-col gap-2">
-              <Item mark={<Line color="var(--ink-3)" width={1.5} />}>Where a van is heading</Item>
+              <Item mark={<Line color="var(--move)" width={2} />}>Where a van is heading. Strong for the van you picked, faint for the rest</Item>
               <Item mark={<Line color="var(--conflict)" />}>Heading into a zone that may be full</Item>
               <Item mark={<Line color="var(--ink)" width={3} casing />}>Our suggested move, if you send it</Item>
             </ul>
