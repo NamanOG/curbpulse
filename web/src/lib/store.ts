@@ -1,6 +1,6 @@
 // keeps the dashboard's picture of the street up to date from the event stream
 import { roughMin as mins } from './format';
-import type { Clash, CurbEvent, FleetStats, LogLine, Snapshot, Spot, Van, ZoneState } from './types';
+import type { Clash, CurbEvent, FleetStats, LogLine, Outcome, Snapshot, Spot, Van, ZoneState } from './types';
 
 export type State = {
   zones: Record<string, ZoneState>;
@@ -9,10 +9,11 @@ export type State = {
   spots: Record<string, Spot>;
   stats: FleetStats | null;
   log: LogLine[];
+  outcomes: Record<string, Outcome>; // by vehicle, last way a warning ended
   lastEventAt: number | null;
 };
 
-export const empty: State = { zones: {}, vans: {}, clashes: {}, spots: {}, stats: null, log: [], lastEventAt: null };
+export const empty: State = { zones: {}, vans: {}, clashes: {}, spots: {}, stats: null, log: [], outcomes: {}, lastEventAt: null };
 
 const byKey = <T,>(list: T[], key: (t: T) => string) => Object.fromEntries(list.map((x) => [key(x), x]));
 
@@ -24,6 +25,7 @@ export function fromSnapshot(s: Snapshot): State {
     spots: byKey(s.spots, (p) => p.spotId),
     stats: s.stats,
     log: [],
+    outcomes: {},
     lastEventAt: Date.now(),
   };
 }
@@ -65,15 +67,21 @@ export function apply(st: State, e: CurbEvent): State {
       return next;
     }
     case 'clash_cleared': {
-      const { [e.vehicleId]: _gone, ...rest } = st.clashes;
+      const { [e.vehicleId]: was, ...rest } = st.clashes;
       next.clashes = rest;
+      if (was) {
+        const moved = e.why === 'plan changed';
+        next.outcomes = { ...st.outcomes, [e.vehicleId]: { vehicleId: e.vehicleId, zoneId: e.zoneId, zoneName: was.zoneName, kind: moved ? 'moved-on' : 'cleared', at: Date.now() } };
+        if (moved) next.log = addLog(st.log, { id: `m-${e.vehicleId}-${e.ts}`, ts: e.ts ?? new Date().toISOString(), kind: 'stop', text: `${e.vehicleId} plan moved off ${was.zoneName} without a command from here, warning closed` });
+      }
       return next;
     }
     case 'clash_averted': {
       const { [e.vehicleId]: was, ...rest } = st.clashes;
       next.clashes = rest;
       const to = was?.to?.name ?? e.toStopId;
-      next.log = addLog(st.log, { id: `a-${e.vehicleId}-${e.ts}`, ts: e.ts ?? new Date().toISOString(), kind: 'averted', text: `${e.vehicleId} plan changed: ${was?.action === 'reroute' ? `parks at ${to} instead of` : `does ${to} before`} ${was?.zoneName ?? e.zoneId}${e.savedS > 0 ? `, predicted to save about ${mins(e.savedS)}` : ''}` });
+      next.outcomes = { ...st.outcomes, [e.vehicleId]: { vehicleId: e.vehicleId, zoneId: e.zoneId, zoneName: was?.zoneName ?? e.zoneId, kind: 'plan-changed', toStopId: e.toStopId, savedS: e.savedS, at: Date.now() } };
+      next.log = addLog(st.log, { id: `a-${e.vehicleId}-${e.ts}`, ts: e.ts ?? new Date().toISOString(), kind: 'averted', text: `${e.vehicleId} plan changed after the command: ${was?.action === 'reroute' ? `parks at ${to} instead of` : `does ${to} before`} ${was?.zoneName ?? e.zoneId}${e.savedS > 0 ? `, predicted to save about ${mins(e.savedS)}` : ''}` });
       return next;
     }
     case 'spot_discovered': {

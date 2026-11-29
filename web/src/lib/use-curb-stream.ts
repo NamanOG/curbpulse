@@ -7,7 +7,7 @@ import type { CurbEvent, Snapshot } from './types';
 type Action = { kind: 'snapshot'; s: Snapshot } | { kind: 'event'; e: CurbEvent };
 
 function reducer(st: State, a: Action): State {
-  if (a.kind === 'snapshot') return { ...fromSnapshot(a.s), log: st.log };
+  if (a.kind === 'snapshot') return { ...fromSnapshot(a.s), log: st.log, outcomes: st.outcomes };
   return apply(st, a.e);
 }
 

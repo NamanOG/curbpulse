@@ -1,0 +1,16 @@
+// the domain marks, all built from lucide icons so the map, the key and the lists match.
+//   van: lucide "van" on a disc (moving) or a rounded square (stopped). red only for a predicted conflict
+//   discovered curb: lucide "map-pin-plus-inside" in magenta
+// the container shape is the only thing we add, the drawing inside is always the library's.
+import { MapPinPlusInside, Van } from 'lucide-react';
+
+export function VanBadge({ stopped = false, conflict = false, size = 22 }: { stopped?: boolean; conflict?: boolean; size?: number }) {
+  return (
+    <span aria-hidden style={{ width: size, height: size }}
+      className={`grid shrink-0 place-items-center ${stopped ? 'rounded-[20%]' : 'rounded-full'} ${conflict ? 'bg-conflict text-ground ring-2 ring-conflict/35 ring-offset-1 ring-offset-panel' : 'bg-ink text-panel'}`}>
+      <Van size={Math.round(size * 0.62)} strokeWidth={2.25} />
+    </span>
+  );
+}
+
+export const CurbMark = ({ size = 16 }: { size?: number }) => <MapPinPlusInside size={size} strokeWidth={2} aria-hidden className="shrink-0 text-found" />;

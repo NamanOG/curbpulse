@@ -78,3 +78,41 @@ export function stopName(st: State, id: string | null | undefined, fallback?: st
   if (fallback) return fallback;
   return id.split('-').map((w) => (w === 'rd' ? 'Road' : w === 'st' ? 'Street' : w[0].toUpperCase() + w.slice(1))).join(' ');
 }
+
+// ---- the bay schedule ----
+// first come, first served over the next 10 min, the same rule the transform uses.
+// parked vans are seen; when they leave and when the others arrive are guesses.
+export const HORIZON_S = 600;
+export type Block = { vehicleId: string; from: number; to: number; kind: 'stay' | 'arrive' | 'wait' };
+export type Arrival = { vehicleId: string; etaS: number; bay: number | null; waitS: number; conflict: boolean };
+export type Schedule = { lanes: { parked: string | null; blocks: Block[] }[]; extraParked: string[]; waits: Block[]; arrivals: Arrival[] };
+
+export function schedule(st: State, z: ZoneState): Schedule | null {
+  if (!z.parkedVans || !z.arriving) return null; // older transform, no sequence to draw
+  const stay = z.stayS ?? z.avgDwellSec ?? 300;
+  const lanes = Array.from({ length: z.capacity }, () => ({ parked: null as string | null, blocks: [] as Block[], freeAt: 0 }));
+  const extraParked: string[] = [];
+  z.parkedVans.forEach((p, i) => {
+    const l = lanes[i];
+    if (!l) { extraParked.push(p.vehicleId); return; }
+    l.parked = p.vehicleId;
+    l.blocks.push({ vehicleId: p.vehicleId, from: 0, to: p.leavesInS, kind: 'stay' });
+    l.freeAt = p.leavesInS;
+  });
+  const waits: Block[] = [];
+  const arrivals: Arrival[] = [];
+  for (const a of z.arriving) {
+    const conflict = st.clashes[a.vehicleId]?.zoneId === z.zoneId;
+    if (!lanes.length) { arrivals.push({ ...a, bay: null, waitS: 0, conflict }); continue; }
+    let li = 0;
+    lanes.forEach((l, i) => { if (l.freeAt < lanes[li].freeAt) li = i; });
+    const l = lanes[li];
+    const start = Math.max(a.etaS, l.freeAt);
+    const waitS = start - a.etaS;
+    if (waitS > 0) waits.push({ vehicleId: a.vehicleId, from: a.etaS, to: start, kind: 'wait' });
+    l.blocks.push({ vehicleId: a.vehicleId, from: start, to: start + stay, kind: 'arrive' });
+    l.freeAt = start + stay;
+    arrivals.push({ vehicleId: a.vehicleId, etaS: a.etaS, bay: li + 1, waitS, conflict });
+  }
+  return { lanes: lanes.map(({ parked, blocks }) => ({ parked, blocks })), extraParked, waits, arrivals };
+}

@@ -15,15 +15,17 @@ export function Section({ id, title, count, note, aside, children }: {
   );
 }
 
-// a list row you can pick. picked = ink bar on the left, same as the map's ring
+// a list row you can pick. picked = a soft ink ring, same idea as the map's ring
 export function Row({ picked, onPick, label, children, tone }: {
   picked: boolean; onPick: () => void; label: string; children: React.ReactNode; tone?: 'conflict' | 'found';
 }) {
-  const bar = picked ? 'before:bg-ink' : tone === 'conflict' ? 'before:bg-conflict' : tone === 'found' ? 'before:bg-found' : 'before:bg-transparent';
+  // no coloured edge stripes: conflict and curb rows say what they are in their own text and marks.
+  // picked gets the same ink outline as a picked block in the schedule.
+  void tone;
   return (
     <li>
       <button type="button" onClick={onPick} aria-pressed={picked} aria-label={label}
-        className={`relative -mx-5 block w-[calc(100%+40px)] px-5 py-3 text-left transition-colors duration-150 before:absolute before:inset-y-0 before:left-0 before:w-[3px] hover:bg-sunk ${picked ? 'bg-sunk' : ''} ${bar}`}>
+        className={`relative -mx-5 block w-[calc(100%+40px)] px-5 py-3 text-left transition-colors duration-150 hover:bg-sunk ${picked ? 'bg-sunk shadow-[inset_0_0_0_1.5px_var(--ink-3)]' : ''}`}>
         {children}
       </button>
     </li>

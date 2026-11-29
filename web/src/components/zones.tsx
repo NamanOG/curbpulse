@@ -1,42 +1,38 @@
 'use client';
-// every loading zone as its bays: what's parked now (seen) and the most expected at once in the next 10 min (guess)
+// every loading zone as its curb strip: who's parked now (seen), who's on the way (guess), who may wait (red)
 import type { State } from '@/lib/store';
-import { approaching, type Selection } from '@/lib/derive';
-import { clock, duration } from '@/lib/format';
-import { Bays } from './bays';
+import { type Selection } from '@/lib/derive';
+import { duration } from '@/lib/format';
+import { CurbStrip, soon, stripFor } from './curb-strip';
 import { Row, Section } from './section';
 
 export function Zones({ st, selected, onSelect }: { st: State; selected: Selection; onSelect: (s: Selection) => void }) {
-  const zones = Object.values(st.zones).sort((a, b) => b.peak10m / b.capacity - a.peak10m / a.capacity || a.name.localeCompare(b.name));
+  const rows = Object.values(st.zones).map((z) => ({ z, s: stripFor(st, z.zoneId) }));
+  // trouble first, then the busiest, then by name
+  rows.sort((a, b) => b.s.waits.length - a.s.waits.length || (b.s.parked.length + b.s.fits.length) / b.s.cap - (a.s.parked.length + a.s.fits.length) / a.s.cap || a.z.name.localeCompare(b.z.name));
   return (
-    <Section id="zones" title="Loading zones" count={zones.length}
-      note={<>Solid bays are vans parked now. Dashed bays are the most vans expected at once in the next 10 min.</>}>
-      {zones.length === 0 ? (
+    <Section id="zones" title="Loading zones" count={rows.length}
+      note={<>Solid is parked now. Dashed is on the way. Past the red line may wait.</>}>
+      {rows.length === 0 ? (
         <p className="text-sm text-ink-3">Waiting for the first zone update.</p>
       ) : (
         <ul>
-          {zones.map((z) => {
-            const coming = approaching(st, z.zoneId);
-            const over = z.pressure === 'high' ? 'Over capacity expected' : z.pressure === 'full' ? 'Full expected' : null;
+          {rows.map(({ z, s }) => {
             const picked = selected?.kind === 'zone' && selected.id === z.zoneId;
+            const free = Math.max(0, s.cap - s.parked.length - s.over.length);
+            const next = s.waits[0] ?? s.fits[0];
+            const status = s.waits.length ? `${s.waits.length} may wait` : s.fits.length ? `${s.fits.length} on the way` : free ? 'Quiet' : 'In use';
             return (
-              <Row key={z.zoneId} picked={picked} onPick={() => onSelect({ kind: 'zone', id: z.zoneId })}
-                tone={z.pressure === 'high' ? 'conflict' : undefined}
-                label={`${z.name}: ${z.vansNow} of ${z.capacity} bays taken now, up to ${z.peak10m} expected in 10 minutes`}>
+              <Row key={z.zoneId} picked={picked} onPick={() => onSelect({ kind: 'zone', id: z.zoneId })} label={`${z.name}, ${status}`}>
                 <span className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">{z.name}</span>
-                  {over && <span className={`text-xs font-semibold ${z.pressure === 'high' ? 'text-conflict' : 'text-ink-2'}`}>{over}</span>}
+                  <span className={`text-xs ${s.waits.length ? 'font-semibold text-conflict' : 'text-ink-3'}`}>{status}</span>
                 </span>
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <Bays capacity={z.capacity} now={z.vansNow} expected={Math.max(z.vansNow, z.peak10m)} label="" />
-                  <span className="text-xs text-ink-3">parked now <span className="data text-ink">{z.vansNow}/{z.capacity}</span></span>
-                  <span className="text-xs text-ink-3">expected in 10 min <span className="data text-ink">{z.peak10m}/{z.capacity}</span></span>
+                <span className="mt-2 flex items-center gap-3">
+                  <CurbStrip s={s} name={z.name} />
                 </span>
-                <span className="mt-1 block text-xs text-ink-3">
-                  {coming.length > 0
-                    ? <>Heading here: {coming.slice(0, 3).map((c, i) => <span key={c.v.vehicleId}>{i > 0 && ', '}<span className={`data ${c.conflict ? 'text-conflict' : 'text-ink-2'}`}>{c.v.vehicleId}</span> <span className="data">{clock(c.etaS)}</span></span>)}{coming.length > 3 && ` and ${coming.length - 3} more`}</>
-                    : 'No vans heading here'}
-                  {' · '}avg stop <span className="data">{duration(z.avgDwellSec)}</span>
+                <span className="mt-1.5 block text-xs text-ink-3">
+                  {next ? <>Next arrival in <span className="data text-ink-2">{soon(next.etaS)}</span> · </> : null}avg stop <span className="data">{duration(z.avgDwellSec)}</span>
                   {z.coverage === 'low' && ' · few stops seen, rough'}
                 </span>
               </Row>

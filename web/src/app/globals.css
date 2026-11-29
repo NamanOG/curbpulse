@@ -6,20 +6,71 @@
   that's the whole system, see docs/CURBPULSE_DESIGN_DIRECTION.md
 */
 :root {
-  --ground: #ebe8e1;
-  --panel: #ffffff;
-  --sunk: #f5f3ef;
-  --line: #d9d5cc;
-  --line-strong: #b9b3a8;
+  /* warm and quiet: paper-ish surfaces, soft lines. the ink and the one red carry the meaning */
+  --ground: #f1ede6;
+  --panel: #fffdf9;
+  --sunk: #f6f2eb;
+  --line: #e6e0d6;
+  --line-strong: #cec6b9;
 
-  --ink: #17191c;
-  --ink-2: #454a51;
-  --ink-3: #62666d;
+  --ink: #1e2023;
+  --ink-2: #4a4e55;
+  --ink-3: #686c73;
 
-  --conflict: #c4361a;
-  --conflict-soft: #fbece8;
+  --conflict: #b9412a;
+  --conflict-soft: #fbefea;
   --found: #a8186f;
   --found-soft: #f8e8f2;
+
+  /* curb yellow: a small brand detail only (the logo's curb, the live dot). never a state */
+  --kerb: #e9b730;
+
+  /* soft lift for floating things (map key, details, the open decision) */
+  --shadow-rgb: 60, 45, 25;
+  /* the chosen segment of a switch: lifted off the track */
+  --raised: #fffdf9;
+}
+
+/*
+  dark: not an inversion. warm charcoal surfaces that get lighter as they come forward,
+  ink goes to a soft off-white, and the red and magenta are lifted so they still read as
+  "predicted conflict" and "discovered curb" on a dark street. checked for contrast in docs.
+*/
+:root[data-theme='dark'] {
+  --ground: #141517;
+  --panel: #1d1f22;
+  --sunk: #25272b;
+  --line: #2e3135;
+  --line-strong: #474b51;
+  --ink: #eeebe5;
+  --ink-2: #c2beb7;
+  --ink-3: #9d9991;
+  --conflict: #f07a60;
+  --conflict-soft: #3a2420;
+  --found: #e870b6;
+  --found-soft: #3a2031;
+  --kerb: #e9b730;
+  --shadow-rgb: 0, 0, 0;
+  --raised: #3a3d43;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ground: #141517;
+    --panel: #1d1f22;
+    --sunk: #25272b;
+    --line: #2e3135;
+    --line-strong: #474b51;
+    --ink: #eeebe5;
+    --ink-2: #c2beb7;
+    --ink-3: #9d9991;
+    --conflict: #f07a60;
+    --conflict-soft: #3a2420;
+    --found: #e870b6;
+    --found-soft: #3a2031;
+    --kerb: #e9b730;
+    --shadow-rgb: 0, 0, 0;
+    --raised: #3a3d43;
+  }
 }
 
 @theme inline {
@@ -35,9 +86,10 @@
   --color-conflict-soft: var(--conflict-soft);
   --color-found: var(--found);
   --color-found-soft: var(--found-soft);
+  --color-kerb: var(--kerb);
+  --color-raised: var(--raised);
 
   --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 
   /* the scale, 1.2 from 14. nothing in between */
   --text-xs: 12px;
@@ -53,28 +105,36 @@
 }
 
 html { background: var(--ground); color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; } }
 body { background: var(--ground); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
 
-/* anything curbpulse measured or worked out */
-.data { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* anything curbpulse measured or worked out: same face, figures that line up */
+.data { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
 
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::selection { background: var(--ink); color: var(--panel); }
-
-/* a bay: solid if a van is parked there now, outlined if one is expected */
-.bay { display: inline-block; width: 10px; height: 10px; border-radius: 1px; box-sizing: border-box; }
-.bay-now { background: var(--ink); }
-.bay-expected { border: 1.5px dashed var(--ink-2); }
-.bay-empty { border: 1.5px solid var(--line-strong); }
-.bay-over { border: 1.5px dashed var(--conflict); }
-.bay-over-now { background: var(--conflict); }
 
 @keyframes slide-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .slide-in { animation: slide-in 220ms cubic-bezier(0.2, 0, 0.38, 0.9); }
 @media (prefers-reduced-motion: reduce) { .slide-in { animation: none; } }
 
 .maplibregl-ctrl-attrib { font-size: 12px; }
-.maplibregl-ctrl-group { border-radius: 4px !important; box-shadow: 0 0 0 1px var(--line-strong) !important; }
-.maplibregl-ctrl-group button { width: 36px !important; height: 36px !important; }
+.maplibregl-ctrl-group { border-radius: 10px !important; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgba(var(--shadow-rgb),0.08) !important; }
+.maplibregl-ctrl-group, .maplibregl-ctrl-group button { background-color: var(--panel) !important; }
+.maplibregl-ctrl-group button + button { border-top-color: var(--line) !important; }
+:root[data-theme='dark'] .maplibregl-ctrl-icon { filter: invert(0.9); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .maplibregl-ctrl-icon { filter: invert(0.9); } }
+.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--panel) 85%, transparent) !important; color: var(--ink-3); }
+.maplibregl-ctrl-attrib a { color: var(--ink-2) !important; }
+.maplibregl-ctrl-attrib-inner { color: var(--ink-3); }
+.maplibregl-ctrl-attrib-button { background-color: var(--panel) !important; }
+.maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; }
 
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* floating surfaces share one lift so nothing looks pasted on */
+.lift { box-shadow: 0 1px 2px rgba(var(--shadow-rgb),0.06), 0 8px 24px -10px rgba(var(--shadow-rgb),0.28); }
+dialog::backdrop { background: rgba(20, 18, 15, 0.45); }

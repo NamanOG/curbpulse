@@ -21,6 +21,10 @@ export type ZoneState = {
   coverage: 'ok' | 'low';
   pressure: Pressure;
   suggestion: string;
+  // the arrival sequence (newer transforms only). parked is seen, the rest are guesses.
+  stayS?: number;
+  parkedVans?: { vehicleId: string; forS: number; leavesInS: number }[];
+  arriving?: { vehicleId: string; etaS: number }[];
 };
 
 export type Clash = {
@@ -84,7 +88,7 @@ export type Van = {
 
 export type Position = { type: 'position'; vehicleId: string; ts: string; lat: number; lon: number; speed: number; heading: string | null };
 export type ZoneVisit = { type: 'zone_entered' | 'zone_stopped' | 'zone_left'; vehicleId: string; zoneId: string; ts: string; dwellSec?: number };
-export type ClashCleared = { type: 'clash_cleared'; vehicleId: string; zoneId: string; why: string; ts: string };
+export type ClashCleared = { type: 'clash_cleared'; vehicleId: string; zoneId: string; why: string; ts: string | null };
 export type ClashAverted = { type: 'clash_averted'; vehicleId: string; zoneId: string; toStopId: string; savedS: number; ts: string | null };
 
 export type CurbEvent = ZoneState | Clash | FleetStats | Spot | Position | ZoneVisit | ClashCleared | ClashAverted;
@@ -92,4 +96,7 @@ export type CurbEvent = ZoneState | Clash | FleetStats | Spot | Position | ZoneV
 export type Snapshot = { zones: ZoneState[]; stats: FleetStats | null; clashes: Clash[]; vans: Van[]; spots: Spot[] };
 
 // one line in the activity log
+// how a warning ended, kept for a little while so a sent command can show its result
+export type Outcome = { vehicleId: string; zoneId: string; zoneName: string; kind: 'plan-changed' | 'cleared' | 'moved-on'; toStopId?: string; savedS?: number; at: number };
+
 export type LogLine = { id: string; ts: string; kind: 'averted' | 'clash' | 'spot' | 'stop' | 'sent'; text: string; at?: number };

@@ -1,9 +1,10 @@
 'use client';
+import { X } from 'lucide-react';
 // whatever you picked, over the map. the same facts as the list, plus the bits that need a van or zone to make sense.
 import type { State } from '@/lib/store';
 import { approaching, curbPlace, curbs, isStopped, stopName, vanState, type Selection } from '@/lib/derive';
-import { clock, duration, hhmm, roughMin } from '@/lib/format';
-import { Bays } from './bays';
+import { duration, hhmm, roughMin } from '@/lib/format';
+import { CurbStrip, soon, stripFor } from './curb-strip';
 import { vanLine, VanMark } from './vehicles';
 
 export function Details({ st, selected, onClose, onSelect }: { st: State; selected: Selection; onClose: () => void; onSelect: (s: Selection) => void }) {
@@ -28,8 +29,8 @@ export function Details({ st, selected, onClose, onSelect }: { st: State; select
           <dt className="text-ink-3">Last GPS</dt><dd className="data">{hhmm(v.ts, true)}</dd>
         </dl>
         {c && (
-          <p className="mt-3 border-l-[3px] border-conflict bg-conflict-soft px-3 py-2">
-            Predicted to find {c.zoneName} full on arrival, expected wait about <span className="data font-semibold">{roughMin(c.waitS)}</span>. The suggestion is in Conflicts.
+          <p className="mt-3 rounded-lg bg-conflict-soft px-3 py-2">
+            Predicted to find {c.zoneName} full on arrival, expected wait about <span className="data font-semibold">{roughMin(c.waitS)}</span>. What to do is in Vans that may wait.
           </p>
         )}
       </>
@@ -43,8 +44,7 @@ export function Details({ st, selected, onClose, onSelect }: { st: State; select
     body = (
       <>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Bays capacity={z.capacity} now={z.vansNow} expected={Math.max(z.vansNow, z.peak10m)} label={`${z.vansNow} parked now, up to ${z.peak10m} expected in 10 minutes, ${z.capacity} bays`} />
-          <span className="text-ink-3"><span className="data">{z.capacity}</span> {z.capacity === 1 ? 'bay' : 'bays'}</span>
+          <CurbStrip s={stripFor(st, z.zoneId)} name={z.name} size="md" />
         </p>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           <dt className="text-ink-3">Parked now</dt><dd className="data">{z.vansNow}/{z.capacity}</dd>
@@ -60,7 +60,7 @@ export function Details({ st, selected, onClose, onSelect }: { st: State; select
                 <button type="button" onClick={() => onSelect({ kind: 'van', id: c.v.vehicleId })} className="flex w-full items-center gap-2 text-left hover:underline">
                   <VanMark v={c.v} conflict={c.conflict} />
                   <span className={`data font-semibold ${c.conflict ? 'text-conflict' : ''}`}>{c.v.vehicleId}</span>
-                  <span className="text-ink-2">arrives in <span className="data">{clock(c.etaS)}</span>{c.conflict && ', conflict'}</span>
+                  <span className="text-ink-2">arrives in <span className="data">{soon(c.etaS)}</span>{c.conflict && ', conflict'}</span>
                 </button>
               </li>
             ))}
@@ -90,14 +90,14 @@ export function Details({ st, selected, onClose, onSelect }: { st: State; select
 
   return (
     <div role="dialog" aria-label={`${kicker}: ${title}`}
-      className="absolute right-3 top-3 z-10 w-[300px] border border-line-strong bg-panel text-sm shadow-[0_2px_10px_rgba(23,25,28,0.12)] max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto">
+      className="absolute right-3 top-3 z-10 w-[300px] overflow-hidden rounded-2xl border border-line bg-panel text-sm lift max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto">
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-ink-3">{kicker}</p>
           <p className={`text-lg font-semibold ${selected.kind === 'zone' ? '' : 'data'}`}>{title}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close details" className="-mr-1 grid size-9 place-items-center text-ink-2 hover:bg-sunk">
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.8" /></svg>
+        <button type="button" onClick={onClose} aria-label="Close details" className="-mr-1 grid size-9 place-items-center rounded-lg text-ink-2 hover:bg-sunk">
+          <X size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
       <div className="max-h-[50dvh] overflow-y-auto px-4 py-3 max-sm:max-h-[32dvh]">{body}</div>

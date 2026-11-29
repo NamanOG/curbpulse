@@ -19,12 +19,12 @@ export function Totals({ stats }: { stats: FleetStats | null }) {
           <div>
             <dt className="text-ink-2">Time saved <span className="text-ink-3">(predicted)</span></dt>
             <dd className="data mt-0.5 text-lg font-semibold">{duration(stats.savedS)}</dd>
-            <dd className="text-xs text-ink-3">Sum of the predicted savings when a van&apos;s plan moved off a conflicted zone. Not checked after delivery.</dd>
+            <dd className="text-xs text-ink-3">Predicted waiting saved, counted only when a command sent from here was followed by that plan change. Not measured after delivery.</dd>
           </div>
           <div>
             <dt className="text-ink-2">Conflicts</dt>
-            <dd className="mt-0.5"><span className="data text-lg font-semibold">{stats.clashesPredicted}</span> predicted, <span className="data font-semibold">{stats.clashesAverted}</span> followed by a plan change</dd>
-            <dd className="text-xs text-ink-3">Not a success rate. Many predictions clear on their own when a bay frees up.</dd>
+            <dd className="mt-0.5"><span className="data text-lg font-semibold">{stats.clashesPredicted}</span> predicted, <span className="data font-semibold">{stats.clashesAverted}</span> changed after a command</dd>
+            <dd className="text-xs text-ink-3">Not a success rate. Many warnings clear on their own when a bay frees up or the route moves on.</dd>
           </div>
         </dl>
       )}
