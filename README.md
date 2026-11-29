@@ -16,7 +16,7 @@ Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 
 - **Conflict alerts.** Joins live GPS with dispatch plans, works out who gets to each loading zone first, and flags vans predicted to find every bay taken. Suggests the cheapest fix: do the next stop first, or park at a zone nearby and walk.
 - **Discovered curbs.** Places outside any mapped zone where 2 or more vans keep stopping get picked up automatically. Useful in cities like Bengaluru where most loading spots aren't marked.
-- **Running totals.** Time lost near stops (an estimate from GPS speed and position) and time saved (the predicted saving when a van's plan changed). Both are labelled for what they are.
+- **Running totals.** Time lost near stops (an estimate from GPS speed and position) and time saved (the predicted saving, counted only when a dashboard command was followed by that plan change). Both are labelled for what they are.
 
 Parked counts are observed. Arrivals and waits are predictions and are labelled that way. It never says a bay is free.
 
