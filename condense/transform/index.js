@@ -17,7 +17,7 @@ import { createEngine } from './engine.js';
 import { normalize, inArea } from './normalize.js';
 import { ZONES, IGNORE } from './zones.js';
 import { createServer } from './server.js';
-import { createHandoff } from './handoff.js';
+import { createHandoff, toRead } from './handoff.js';
 
 const env = process.env;
 const IN = env.INPUT_TOPIC || 'glyphcode_telemetry_raw';
@@ -64,10 +64,10 @@ async function send(events, keyOf) {
   stats.out += events.length;
 }
 
-async function onMessage({ topic, message }) {
+async function onMessage({ topic, partition, message }) {
   if (topic === OUT) {
     let e; try { e = JSON.parse(message.value.toString()); } catch { return; }
-    handoff.seen(e, Number(message.timestamp));
+    handoff.seen(e, Number(message.timestamp), Date.now(), partition, message.offset);
     return;
   }
   if (topic === CMD) {
@@ -104,6 +104,17 @@ async function snapshotTick() {
 api.server.listen(PORT, () => console.log(`http on ${PORT}`));
 
 await producer.connect();
+// how far the output topic goes right now, so we don't write until we've read up to there (handoff.js)
+const admin = kafka.admin();
+try {
+  await admin.connect();
+  const high = await admin.fetchTopicOffsets(OUT);
+  const [mine] = await admin.fetchOffsets({ groupId: GROUP, topics: [OUT] });
+  handoff.behind(toRead(high, mine?.partitions ?? [], env.FROM_BEGINNING === '1'));
+} catch (err) {
+  // can't tell where the topic ends: stay quiet rather than risk duplicates, /health shows writing:false
+  console.error('could not read output topic offsets, not writing to it:', err.message);
+} finally { await admin.disconnect().catch(() => {}); }
 await consumer.connect();
 await consumer.subscribe({ topics: [IN, PLAN, CMD, OUT].filter(Boolean), fromBeginning: env.FROM_BEGINNING === '1' });
 await consumer.run({ eachMessage: onMessage });

@@ -54,7 +54,7 @@ Written by the dashboard, read by the generator. `{"type":"reroute","vehicleId":
 
 ## Events (`glyphcode_curbpulse_events`)
 
-One topic, `type` tells you what it is. Every event the transform writes carries `src` (which transform wrote it, e.g. `curbpulse-transform-v3`). A new transform stays quiet on this topic while an older one is still writing to it, and takes over 30 s after the old one stops, so a cutover never doubles events.
+One topic, `type` tells you what it is. Every event the transform writes carries `src` (which transform wrote it, e.g. `curbpulse-transform-v3`). A new transform stays quiet on this topic while an older one is still writing to it, and takes over 30 s after the old one stops. It also doesn't write until it has read this topic up to where it ended at startup, so a replay can't hide the older writer from it.
 
 - `position`: `vehicleId, ts, lat, lon, speed, heading`
 - `zone_entered` / `zone_stopped` / `zone_left`: `vehicleId, zoneId, ts, dwellSec`
