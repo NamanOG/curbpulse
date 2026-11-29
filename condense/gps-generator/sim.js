@@ -1,7 +1,8 @@
-// each van: drive to next stop, wait there a few min, repeat.
+// each van: drive to next stop along the real streets, wait there a few min, repeat.
 // if the stop is full when it gets there, it drives around the block and tries again,
 // and after two tries it double parks. that's the problem curbpulse is trying to stop.
 import { DEPOT, STOPS } from './scenario.js';
+import { route, advance, loopVia } from './roads.js';
 
 const R = 6371000;
 const rad = (d) => (d * Math.PI) / 180;
@@ -46,6 +47,7 @@ export function reroute(v, stopId) {
   if (v.targets[nextIdx] === stopId) v.targets[nextIdx] = target(v);
   v.targets[v.idx] = stopId;
   if (v.mode === 'circle') v.mode = 'drive';
+  v.path = null; v.pathTo = null;
   v.tries = 0;
   announce(v);
   return true;
@@ -65,29 +67,31 @@ export function step(v, dtS, vans = [], rng = Math.random, cfg = { dwellMinS: 15
   }
 
   if (v.mode === 'circle') {
-    // slow loop around the stop
-    v.circleLeftS -= dtS;
+    // slow loop round the block, on the streets, back to the stop
     v.speedKmh = 6 + rng() * 5;
-    v.angle += ((v.speedKmh / 3.6) * dtS) / 110;
-    const c = stopById[target(v)];
-    v.pos = { lat: c.lat + Math.sin(v.angle) * 0.0011, lon: c.lon + Math.cos(v.angle) * 0.0011 };
-    if (v.circleLeftS <= 0) v.mode = 'drive';
+    const a = advance(v.path, (v.speedKmh / 3.6) * dtS);
+    v.pos = { lat: a.here[0], lon: a.here[1] };
+    v.path = a.rest;
+    if (a.done) { v.mode = 'drive'; v.pathTo = null; }
     return v;
   }
 
   const t = stopById[target(v)];
+  if (v.pathTo !== t.id || !v.path) { v.path = route(v.pos, t); v.pathTo = t.id; }
   v.speedKmh = Math.max(8, Math.min(35, (v.speedKmh || 18) + (rng() - 0.5) * 6));
   const moveM = (v.speedKmh / 3.6) * dtS;
-  const d = distM(v.pos, t);
-  if (moveM >= d) {
+  const a = advance(v.path, moveM);
+  if (a.done) {
     const full = t.capacity && parkedAt(vans, t.id) >= t.capacity;
     if (full && v.tries < 2) {
       v.tries++;
       v.mode = 'circle';
-      v.circleLeftS = 60 + rng() * 90;
-      v.angle = rng() * Math.PI * 2;
+      const via = loopVia(t, rng);
+      v.path = [...route(t, via), ...route(via, t).slice(1)];
+      v.pos = { lat: t.lat, lon: t.lon };
       return v;
     }
+    v.path = null; v.pathTo = null;
     v.pos = { lat: t.lat + (rng() - 0.5) * 0.00008, lon: t.lon + (rng() - 0.5) * 0.00008 }; // park within ~5m of the stop
     v.speedKmh = 0;
     v.mode = 'dwell';
@@ -96,8 +100,8 @@ export function step(v, dtS, vans = [], rng = Math.random, cfg = { dwellMinS: 15
     v.dwellLeftS = t.id === 'depot' ? 60 : cfg.dwellMinS + rng() * (cfg.dwellMaxS - cfg.dwellMinS);
     v.idx = (v.idx + 1) % v.targets.length;
   } else {
-    const f = moveM / d;
-    v.pos = { lat: v.pos.lat + (t.lat - v.pos.lat) * f, lon: v.pos.lon + (t.lon - v.pos.lon) * f };
+    v.pos = { lat: a.here[0], lon: a.here[1] };
+    v.path = a.rest;
     v.fuel = Math.max(5, v.fuel - 0.0004 * moveM);
     v.engineC = Math.min(95, v.engineC + 0.02 * dtS);
   }

@@ -54,7 +54,7 @@ All GPS data is simulated. Nothing here tracks real vehicles.
 
 ## Repo
 
-- `condense/gps-generator` - fake delivery vans in central Bengaluru, they circle when a stop is full and follow reroutes
+- `condense/gps-generator` - fake delivery vans in central Bengaluru. They drive real streets (OpenStreetMap road data, one-way streets respected), circle the block when a stop is full and follow reroutes
 - `condense/transform` - all the logic (`engine.js`, with tests) plus the Kafka wrapper that runs in Condense
 - `web` - the dispatcher dashboard
 - `scripts/local-demo.mjs` - runs vans + engine on one machine without Kafka
@@ -76,3 +76,7 @@ Tests: `cd condense/transform && npm test`
 ## Setup
 
 Copy `.env.example` to `.env.local` and fill in the Kafka details from the Condense Kafka portal. Never commit `.env.local`.
+
+## Credits
+
+Street data for the simulated vans and the map: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). `scripts/build-roads.mjs` rebuilds the street graph from an OpenStreetMap export.
