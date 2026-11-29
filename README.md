@@ -15,7 +15,8 @@ Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 ## For the jury
 
 - Live dashboard: https://curbpulse.vercel.app (no login)
-- Condense workspace **GlyphCode** on app.condense.io, Pipelines page: 3 connectors running, `curbpulse-vans-v2` (our input connector), `glyphcode-telematics-sim` (Condense Data Simulator) and `curbpulse-transform-v3` (our transform, app `curbpulse` 0.3.0). Happy to add a jury email to the workspace if you want to look inside.
+- See the Condense pipeline running without a Condense login: open **Live pipeline** in the dashboard sidebar (on a phone, under Activity). It shows each stage (vans connector, Kafka topics, transform, dashboard, reroutes back) with live counts and rates read from the transform, plus a dated screenshot of the Condense canvas.
+- Condense workspace **GlyphCode** on app.condense.io, Pipelines page: 3 connectors running, `curbpulse-vans-v2` (our input connector, app `curbpulsegenerator` 0.3.0), `glyphcode-telematics-sim` (Condense Data Simulator) and `curbpulse-transform-v3` (our transform, app `curbpulse` 0.3.0). Happy to add a jury email to the workspace if you want to look inside.
 - The transform's live health, straight from Condense, no login: https://app.condense.io/da0b87bb-225a-4a72-8dc6-c61f8a8c57f8/health (and `/state` for the full picture)
 - Architecture: [docs/architecture.md](docs/architecture.md)
 
