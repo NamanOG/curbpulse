@@ -101,7 +101,8 @@ export function Console() {
     if (gone && Object.keys(state.vans).length) setSelected(null);
   }, [selected, state.vans, state.zones, state.spots]);
 
-  const openId = clashes.find((c) => c.vehicleId === focus)?.vehicleId ?? clashes[0]?.vehicleId ?? null;
+  // focus '' = the dispatcher closed the open card, so don't open the first one again
+  const openId = focus === '' ? null : clashes.find((c) => c.vehicleId === focus)?.vehicleId ?? clashes[0]?.vehicleId ?? null;
   const sentVans = useMemo(() => new Set(Object.entries(sent).filter(([, v]) => v.status === 'sent').map(([k]) => k.split(':')[0])), [sent]);
   const log = useMemo(() => [...state.log, ...sentLog].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), [state.log, sentLog]);
   const pick = useCallback((s: Selection) => setSelected((cur) => (cur && s && cur.kind === s.kind && cur.id === s.id ? null : s)), []);
@@ -120,6 +121,8 @@ export function Console() {
     if (wide === false) window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
   }, [wide]);
   const help = useCallback(() => setGuide(true), [setGuide]);
+  // the map is its own tab only on a phone. turning a tablet or widening the window shouldn't leave the panel empty
+  useEffect(() => { if (wide && view === 'map') setView('attention'); }, [wide, view]);
 
   const counts: Partial<Record<View, number>> = { attention: clashes.length, zones: Object.keys(state.zones).length, vans: Object.keys(state.vans).length, curbs: Object.keys(state.spots).length };
   const status = link === 'live' ? `Updated ${ago(state.lastEventAt, mounted ? now : Date.now())}` : link === 'down' ? 'Connection lost, reconnecting' : 'Connecting';
@@ -140,7 +143,7 @@ export function Console() {
             ? 'No data yet. CurbPulse can\u2019t reach the pipeline, so it can\u2019t tell which vans may wait. It keeps trying.'
             : 'Connecting to the pipeline…'}</p>
         : <Conflicts st={state} clashes={clashes} now={now} sent={sent} onSend={send} auto={auto} onAuto={setAuto}
-            focus={openId} onFocus={setFocus} onShow={show} />)}
+            focus={focus} onFocus={setFocus} onShow={show} />)}
       {view === 'zones' && <Zones st={state} selected={selected} onSelect={show} />}
       {view === 'zones' && wide === false && <Curbs st={state} selected={selected} onSelect={show} />}
       {view === 'vans' && <Vehicles st={state} selected={selected} onSelect={show} />}
