@@ -1,9 +1,9 @@
 'use client';
 // the street. everything is drawn as maplibre layers (not html markers) so labels can't pile on
 // top of each other: maplibre drops a label that would collide and keeps the icon.
-//   zones: a ring on the street, their bays above it, their name below
+//   zones: a coloured parking P on the spot with a label beside it: the name and, in words, how many bays are free
 //   vans: lucide van on a round puck = moving (a chevron shows which way), rounded square = stopped outside a zone, red = predicted conflict.
-//         vans parked in a zone are the solid bays on its badge, not a second icon
+//         vans parked in a zone are counted in its label, not drawn again on top of it
 //   lines: grey dashed = where a van is heading, red dashed = heading into a conflict,
 //          heavy ink dashes with a white edge = the suggested move to another zone
 //   discovered curbs: lucide map pin with a plus, magenta
@@ -11,17 +11,18 @@
 import maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
-import { stripFor, type Strip } from './curb-strip';
+import { stripFor, zoneStatus, type Tone } from './curb-strip';
 import { CHEVRON, CURB, strokeIcon, VAN } from './lucide-canvas';
 import type { State } from '@/lib/store';
 import { curbs, isStopped, type Selection } from '@/lib/derive';
+import { pathLen, route } from '@/lib/roads';
 
 const CENTER: [number, number] = [77.6035, 12.9785];
 const BASE_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 // label fonts ship with the app (web/public/glyphs), so labels don't depend on the tile host
 const glyphs = () => `${window.location.origin}/glyphs/{fontstack}/{range}.pbf`;
 const fallback = (p: Pal): maplibregl.StyleSpecification => ({ version: 8, sources: {}, glyphs: glyphs(), layers: [{ id: 'bg', type: 'background', paint: { 'background-color': p.bg } }] });
-const OURS_LAYERS = new Set(['zone-fill', 'zone-line', 'trails', 'links', 'moves-casing', 'moves', 'moves-sent', 'move-ends', 'selected', 'curbs', 'van-heading', 'vans', 'zone-bays', 'curb-labels', 'van-labels', 'zone-names']);
+const OURS_LAYERS = new Set(['zone-fill', 'zone-line', 'trails', 'links', 'moves-casing', 'moves', 'moves-sent', 'move-ends', 'selected', 'curbs', 'van-heading', 'vans', 'zone-bays', 'zone-labels', 'curb-labels', 'van-labels']);
 const OURS = new Set(['zones', 'zone-points', 'links', 'moves', 'trails', 'vans', 'curbs', 'selected', 'vans-text', 'zone-points-text', 'curbs-text']);
 export type Tiles = 'loading' | 'ok' | 'slow' | 'failed';
 
@@ -30,16 +31,18 @@ export type Tiles = 'loading' | 'ok' | 'slow' | 'failed';
 // (ink, the red, the magenta) are the lifted dark-mode versions from globals.css.
 type Pal = typeof LIGHT;
 const LIGHT = {
-  name: 'l', bg: '#e4e0d8', water: '#c3d2d9', park: '#d9dfcd', building: '#d8d3ca', buildingEdge: '#cbc5ba', land: '#e1ddd4',
+  name: 'l', bg: '#e4e0d8', water: '#c3d2d9', park: '#d9dfcd', building: '#e0dcd4', buildingEdge: '#dad5cc', land: '#e1ddd4',
   casing: '#bdb6aa', rail: '#aaa397', road: '#ffffff', path: '#f4f2ee', place: '#3c4046', text: '#4b4f55', halo: '#f4f2ee',
   ink: '#1e2023', onInk: '#fffdf9', conflict: '#b9412a', found: '#a8186f', panel: '#fffdf9', line: '#cec6b9', ink3: '#686c73',
   kerb: '#e9b730', link: '#6a6f77', labelHalo: '#ffffff', shadow: 'rgba(40,30,15,0.28)',
+  free: '#2e7a4c', busy: '#b07a08', onTone: '#ffffff',
 };
 const DARK: Pal = {
-  name: 'd', bg: '#17191c', water: '#18252c', park: '#1b221d', building: '#23262a', buildingEdge: '#2b2e33', land: '#1a1c1f',
+  name: 'd', bg: '#17191c', water: '#18252c', park: '#1b221d', building: '#1c1e21', buildingEdge: '#212327', land: '#1a1c1f',
   casing: '#111214', rail: '#383b40', road: '#2f3238', path: '#25282d', place: '#c9c5bd', text: '#a19d96', halo: '#17191c',
   ink: '#eeebe5', onInk: '#17191c', conflict: '#f07a60', found: '#e870b6', panel: '#1d1f22', line: '#474b51', ink3: '#9d9991',
   kerb: '#e9b730', link: '#9d9991', labelHalo: '#141517', shadow: 'rgba(0,0,0,0.6)',
+  free: '#6cc58f', busy: '#e0a03c', onTone: '#17191c',
 };
 
 // what we change on the base map, per layer. used when the style first loads and again when the appearance flips
@@ -103,7 +106,6 @@ function ourPaint(p: Pal): Record<string, Record<string, unknown>> {
     selected: { 'circle-color': p.panel, 'circle-stroke-color': p.ink },
     'curb-labels': { 'text-color': p.found, 'text-halo-color': p.labelHalo },
     'van-labels': { 'text-color': ['case', ['get', 'conflict'], p.conflict, p.ink], 'text-halo-color': p.labelHalo },
-    'zone-names': { 'text-color': ['case', ['get', 'over'], p.conflict, p.ink], 'text-halo-color': p.labelHalo },
   };
 }
 
@@ -168,36 +170,39 @@ function addIcons(m: MLMap, p: Pal) {
   for (const [id, img] of icons) { if (m.hasImage(id)) m.updateImage(id, img); else m.addImage(id, img, { pixelRatio: 2 }); }
 }
 
-// a zone on the map is its curb strip, the same picture as in the panel:
-// yellow curb edge, one slot per bay (solid = parked now, outline = nothing seen),
-// dashed slots for vans on their way that get a bay, then a red tick and red dashed slots for vans that may wait.
-const bayKey = (st: Strip, p: Pal) => `strip-${p.name}-${st.cap}-${st.parked.length}-${st.over.length}-${st.fits.length}-${st.waits.length}`;
-
-function baysIcon(p: Pal, cap: number, now: number, over: number, fits: number, waits: number) {
-  const B = 12, G = 3, P = 5, K = 3;
-  const empty = Math.max(0, cap - now);
-  const slots = now + empty + over + fits;
-  const w = P * 2 + K + G + (slots + waits) * (B + G) - G + (waits ? 2 + G : 0);
-  const h = P * 2 + B;
-  return canvas(w, h, (c) => {
+// a zone on the map: a parking "P" square on the spot, coloured by status, with a label beside it that says it
+// in words: the zone's name, then "1 of 2 bays free" / "Full" / "3 vans may wait". same words as the panel.
+// the label goes left or right of the P, away from the nearest other zone, so two close zones don't cover each other.
+const TONE = (p: Pal, t: Tone) => (t === 'free' ? p.free : t === 'full' ? p.busy : p.conflict);
+let FAMILY = 'system-ui, sans-serif';
+const PIN = 20;
+// the P that sits on the zone itself. always drawn
+function zonePin(p: Pal, tone: Tone, picked: boolean) {
+  const S = PIN, R = S + 6;
+  return canvas(R, R, (c) => {
     c.shadowColor = p.shadow; c.shadowBlur = 4; c.shadowOffsetY = 1;
-    c.fillStyle = p.panel; c.beginPath(); c.roundRect(0.5, 0.5, w - 1, h - 1, 7); c.fill();
+    c.fillStyle = picked ? p.ink : p.panel; c.beginPath(); c.roundRect(1, 1, R - 2, R - 2, 8); c.fill();
     c.shadowColor = 'transparent';
-    c.strokeStyle = waits ? p.conflict : p.line; c.lineWidth = 1; c.stroke();
-    c.fillStyle = p.kerb; c.beginPath(); c.roundRect(P, P, K, B, 1.5); c.fill();
-    let x = P + K + G;
-    const slot = (fill: string | null, stroke: string | null, dash: boolean) => {
-      c.beginPath(); c.roundRect(x + 0.75, P + 0.75, B - 1.5, B - 1.5, 3);
-      if (fill) { c.fillStyle = fill; c.fill(); }
-      if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1.5; c.setLineDash(dash ? [2.5, 1.5] : []); c.stroke(); c.setLineDash([]); }
-      x += B + G;
-    };
-    for (let i = 0; i < now; i++) slot(p.ink, null, false);
-    for (let i = 0; i < empty; i++) slot(null, p.line, false);
-    for (let i = 0; i < over; i++) slot(p.conflict, null, false);
-    for (let i = 0; i < fits; i++) slot(null, p.ink3, true);
-    if (waits) { c.fillStyle = p.conflict; c.beginPath(); c.roundRect(x, P - 1, 2, B + 2, 1); c.fill(); x += 2 + G; }
-    for (let i = 0; i < waits; i++) slot(null, p.conflict, true);
+    c.fillStyle = TONE(p, tone); c.beginPath(); c.roundRect(3, 3, S, S, 6); c.fill();
+    c.fillStyle = p.onTone; c.font = `800 13px ${FAMILY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('P', R / 2, R / 2 + 0.5);
+  });
+}
+// the words beside it: name, then status. dropped by the map when it would cover another zone's words
+function zoneLabel(p: Pal, name: string, tone: Tone, headline: string, picked: boolean) {
+  const PX = 9, H = 38;
+  const m = document.createElement('canvas').getContext('2d')!;
+  m.font = `700 12.5px ${FAMILY}`; const w1 = m.measureText(name).width;
+  m.font = `600 12px ${FAMILY}`; const w2 = m.measureText(headline).width;
+  const W = Math.ceil(Math.max(w1, w2)) + PX * 2 + 4, HH = H + 4;
+  return canvas(W, HH, (c) => {
+    c.shadowColor = p.shadow; c.shadowBlur = 5; c.shadowOffsetY = 1.5;
+    c.fillStyle = p.panel; c.beginPath(); c.roundRect(2, 2, W - 4, H, 9); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = picked ? p.ink : tone === 'wait' ? p.conflict : p.line; c.lineWidth = picked ? 2 : 1; c.stroke();
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.fillStyle = p.ink; c.font = `700 12.5px ${FAMILY}`; c.fillText(name, 2 + PX, 18);
+    c.fillStyle = tone === 'free' ? p.ink3 : TONE(p, tone); c.font = `600 12px ${FAMILY}`; c.fillText(headline, 2 + PX, 33);
   });
 }
 
@@ -232,7 +237,14 @@ const EMPTY = new Set<string>();
 const GLIDE_MS = 1800; // gps points come every ~2 s, so a van glides to the next one instead of jumping
 const TRAIL = 8;
 const FONT = ['Noto Sans Bold'];
-type Glide = { from: [number, number]; to: [number, number]; t0: number };
+// a glide follows the streets between two gps points (path is [lon, lat], from -> to), so a van
+// turning a corner goes round it instead of cutting across the block
+type Glide = { from: [number, number]; to: [number, number]; t0: number; path: [number, number][]; len: number };
+type LL = [number, number];
+const toLL = (p: [number, number]): LL => [p[1], p[0]];
+// streets from a map point [lon, lat] to a zone or another point, as [lon, lat]
+const streets = (a: LL, b: LL): LL[] => route({ lat: a[1], lon: a[0] }, { lat: b[1], lon: b[0] }).map(toLL);
+const metres = (pts: LL[]) => pathLen(pts.map(toLL));
 
 export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPTY, dark = false }: {
   state: State; selected: Selection; onSelect: (s: Selection) => void; focus?: string | null; sent?: Set<string>; dark?: boolean;
@@ -255,6 +267,8 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
   const pick = useRef(onSelect);
   pick.current = onSelect;
   const glide = useRef(new Map<string, Glide>());
+  // the street route from each van's latest gps point to where it's going, worked out once per point, not per frame
+  const ahead = useRef(new Map<string, { key: string; path: LL[] }>());
   const trails = useRef(new Map<string, [number, number][]>());
   const raf = useRef<number | null>(null);
   const [tiles, setTiles] = useState<Tiles>('loading');
@@ -304,11 +318,7 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
         const P = pal.current;
         shownPal.current = P;
         addIcons(mm, P);
-        // bay pictures are made on demand, one per (capacity, parked now, expected peak)
-        mm.on('styleimagemissing', (e) => {
-          const b = /^strip-([ld])-(\d+)-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(e.id);
-          if (b && !mm.hasImage(e.id)) mm.addImage(e.id, baysIcon(b[1] === 'd' ? DARK : LIGHT, +b[2], +b[3], +b[4], +b[5], +b[6]), { pixelRatio: 2 });
-        });
+        FAMILY = `${getComputedStyle(document.body).fontFamily || 'system-ui'}, system-ui, sans-serif`;
 
         for (const s of ['zones', 'zone-points', 'links', 'moves', 'trails', 'vans', 'curbs', 'selected', ...LABELLED.map((l) => `${l}-text`)]) mm.addSource(s, { type: 'geojson', data: fc([]) });
 
@@ -323,23 +333,25 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
         mm.addLayer({ id: 'moves-sent', type: 'line', source: 'moves', filter: ['all', ['get', 'sent'], ['==', ['geometry-type'], 'LineString']], layout: { 'line-cap': 'round' }, paint: { 'line-color': P.ink, 'line-width': 3.5 } });
         mm.addLayer({ id: 'move-ends', type: 'circle', source: 'moves', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['get', 'focus'], 6, 4.5], 'circle-color': P.panel, 'circle-stroke-color': P.ink, 'circle-stroke-width': 2.5 } });
         mm.addLayer({ id: 'selected', type: 'circle', source: 'selected', paint: { 'circle-radius': 18, 'circle-color': P.panel, 'circle-opacity': 0.7, 'circle-stroke-color': P.ink, 'circle-stroke-width': 2 } });
+        // zone labels sit under the vans, so a van driving past is never hidden
+        mm.addLayer({ id: 'zone-labels', type: 'symbol', source: 'zone-points',
+          layout: { 'icon-image': ['get', 'label'], 'icon-anchor': ['get', 'anchor'], 'icon-offset': ['get', 'off'], 'symbol-sort-key': ['get', 'rank'], 'icon-padding': 1 } });
+        mm.addLayer({ id: 'zone-bays', type: 'symbol', source: 'zone-points',
+          layout: { 'icon-image': ['get', 'pin'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
         mm.addLayer({ id: 'curbs', type: 'symbol', source: 'curbs', layout: { 'icon-image': 'curb', 'icon-allow-overlap': true } });
         mm.addLayer({ id: 'van-heading', type: 'symbol', source: 'vans', filter: ['has', 'bearing'],
           layout: { 'icon-image': ['case', ['get', 'conflict'], 'van-heading-conflict', 'van-heading'], 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
         mm.addLayer({ id: 'vans', type: 'symbol', source: 'vans',
           layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'rank'] } });
-        mm.addLayer({ id: 'zone-bays', type: 'symbol', source: 'zone-points',
-          layout: { 'icon-image': ['get', 'bays'], 'icon-anchor': 'center', 'icon-allow-overlap': true } });
         mm.addLayer({ id: 'curb-labels', type: 'symbol', source: 'curbs-text',
           layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1, 0] },
           paint: { 'text-color': P.found, 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
         mm.addLayer({ id: 'van-labels', type: 'symbol', source: 'vans-text',
           layout: { 'symbol-sort-key': ['get', 'rank'], 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.35 },
           paint: { 'text-color': ['case', ['get', 'conflict'], P.conflict, P.ink], 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
-        // zone names go last so they win any collision with a van label
-        mm.addLayer({ id: 'zone-names', type: 'symbol', source: 'zone-points-text',
-          layout: { 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 13, 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1, 'text-padding': 2 },
-          paint: { 'text-color': ['case', ['get', 'over'], P.conflict, P.ink], 'text-halo-color': P.labelHalo, 'text-halo-width': 2 } });
+        // final order: van names, then zone labels (so a zone's words win over a van's number), then the vans on top
+        mm.moveLayer('van-heading'); mm.moveLayer('vans');
+        mm.moveLayer('zone-labels', 'van-heading'); mm.moveLayer('zone-bays', 'van-heading');
 
         const click = (kind: 'van' | 'zone' | 'curb') => (e: MapLayerMouseEvent) => {
           const id = e.features?.[0]?.properties?.id;
@@ -347,17 +359,19 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
         };
         // vans sit on top, so a tap on a van inside a zone picks the van
         mm.on('click', (e) => {
-          const hit = mm.queryRenderedFeatures(e.point, { layers: ['vans', 'curbs', 'zone-bays', 'zone-fill'] })[0];
+          const hit = mm.queryRenderedFeatures(e.point, { layers: ['vans', 'curbs', 'zone-bays', 'zone-labels', 'zone-fill'] })[0];
           if (!hit) return;
           const kind = hit.layer.id === 'vans' ? 'van' : hit.layer.id === 'curbs' ? 'curb' : 'zone';
           click(kind)({ ...e, features: [hit] } as unknown as MapLayerMouseEvent);
         });
-        for (const l of ['vans', 'zone-fill', 'zone-bays', 'curbs']) {
+        for (const l of ['vans', 'zone-fill', 'zone-bays', 'zone-labels', 'curbs']) {
           mm.on('mouseenter', l, () => { mm.getCanvas().style.cursor = 'pointer'; });
           mm.on('mouseleave', l, () => { mm.getCanvas().style.cursor = ''; });
         }
 
         ready.current = true;
+        // labels pick their side from where the zone is on screen, so look again after a pan or zoom
+        mm.on('moveend', () => drawStatic(mm, latest.current, sel.current, pal.current));
         drawStatic(mm, latest.current, sel.current, pal.current);
         retarget(latest.current);
         frameAll(mm);
@@ -381,7 +395,7 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
     Object.values(st.spots).forEach((s) => b.extend([s.lon, s.lat]));
     Object.values(st.vans).forEach((v) => { if (typeof v.lat === 'number') b.extend([v.lon, v.lat]); });
     const w = el.current?.clientWidth ?? 1000, small = w < 640;
-    m.fitBounds(b, { padding: small ? { top: 80, bottom: 110, left: 70, right: 70 } : { top: 90, bottom: 60, left: 90, right: 90 }, maxZoom: 15.8, duration: 0 });
+    m.fitBounds(b, { padding: small ? { top: 80, bottom: 90, left: 40, right: 60 } : { top: 100, bottom: 90, left: 190, right: 200 }, maxZoom: 15.8, duration: 0 });
   }
 
   // new gps points: start a glide from wherever each van is drawn right now
@@ -394,13 +408,20 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
       const g = glide.current.get(v.vehicleId);
       if (g && g.to[0] === to[0] && g.to[1] === to[1]) continue;
       const from = g && !still ? at(g, now) : to;
-      glide.current.set(v.vehicleId, { from, to, t0: now });
+      // a short hop goes along the streets; a long jump (first point, the van was gone a while) is drawn straight
+      let path: LL[] = [from, to];
+      if (g && !still && !isStopped(v)) {
+        const road = streets(from, to);
+        const crow = metres([from, to]), len = metres(road);
+        if (crow > 2 && len < crow * 3 + 40 && len < 600) path = road;
+      }
+      glide.current.set(v.vehicleId, { from, to, t0: now, path, len: metres(path) });
       const tr = trails.current.get(v.vehicleId) ?? [];
-      tr.push(to);
-      if (tr.length > TRAIL) tr.shift();
+      tr.push(...path.slice(1));
+      while (tr.length > TRAIL * 6) tr.shift();
       trails.current.set(v.vehicleId, tr);
     }
-    for (const id of glide.current.keys()) if (!st.vans[id]) { glide.current.delete(id); trails.current.delete(id); }
+    for (const id of glide.current.keys()) if (!st.vans[id]) { glide.current.delete(id); trails.current.delete(id); ahead.current.delete(id); }
     if (raf.current == null) raf.current = requestAnimationFrame(frame);
   }
 
@@ -411,6 +432,19 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
     const now = performance.now();
     drawVans(m, latest.current, sel.current, now);
     if ([...glide.current.values()].some((g) => now - g.t0 < GLIDE_MS)) raf.current = requestAnimationFrame(frame);
+  }
+
+  // the street route from where a van is drawn to a zone: worked out from its latest gps point and cached,
+  // then the drawn position is joined on the front. skips the bit of road the van has already passed
+  function roadFrom(id: string, p: LL, dest: LL, kind = 'link'): GeoJSON.Position[] {
+    const g = glide.current.get(id);
+    const start = g?.to ?? p;
+    const key = `${kind}:${start[0]},${start[1]}>${dest[0]},${dest[1]}`;
+    const k = `${kind}:${id}`;
+    let r = ahead.current.get(k);
+    if (!r || r.key !== key) { r = { key, path: streets(start, dest) }; ahead.current.set(k, r); }
+    const left = g ? glideLeft(g, performance.now()) : [];
+    return [p, ...left, ...r.path.slice(1)];
   }
 
   function drawVans(m: MLMap, st: State, s: Selection, now: number) {
@@ -434,7 +468,7 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
       }));
       const z = v.heading ? st.zones[v.heading] : null;
       if (z && v.zoneId !== z.zoneId) {
-        links.push({ type: 'Feature', properties: { conflict: st.clashes[v.vehicleId]?.zoneId === z.zoneId }, geometry: { type: 'LineString', coordinates: [p, [z.lon, z.lat]] } });
+        links.push({ type: 'Feature', properties: { conflict: st.clashes[v.vehicleId]?.zoneId === z.zoneId }, geometry: { type: 'LineString', coordinates: roadFrom(v.vehicleId, p, [z.lon, z.lat]) } });
       }
     }
     put(m, 'vans', fc(vans));
@@ -444,7 +478,7 @@ export function StreetMap({ state, selected, onSelect, focus = null, sent = EMPT
       const to = c.to ? st.zones[c.to.stopId] : null;
       if (!p || !to || c.action === 'hold') continue;
       const props = { focus: focusRef.current === c.vehicleId, sent: sentRef.current.has(c.vehicleId) };
-      moves.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [p, [to.lon, to.lat]] } });
+      moves.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: roadFrom(c.vehicleId, p, [to.lon, to.lat], 'move') } });
       moves.push(pt(to.lon, to.lat, props));
     }
     (m.getSource('moves') as GeoJSONSource | undefined)?.setData(fc(moves));
@@ -504,9 +538,28 @@ function TileNote({ tiles }: { tiles: Tiles }) {
   );
 }
 
-function at(g: Glide, now: number): [number, number] {
+// where along its street path a van is drawn at this moment
+function at(g: Glide, now: number): LL {
   const k = Math.min(1, (now - g.t0) / GLIDE_MS);
-  return [g.from[0] + (g.to[0] - g.from[0]) * k, g.from[1] + (g.to[1] - g.from[1]) * k];
+  if (k >= 1 || g.len < 0.5) return k >= 1 ? g.to : g.from;
+  let left = g.len * k;
+  for (let i = 1; i < g.path.length; i++) {
+    const a = g.path[i - 1], b = g.path[i];
+    const d = metres([a, b]);
+    if (left <= d) { const f = d ? left / d : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+    left -= d;
+  }
+  return g.to;
+}
+
+// the corners of the glide path the van hasn't reached yet (so a line drawn from it stays on the street)
+function glideLeft(g: Glide, now: number): LL[] {
+  let left = g.len * Math.min(1, (now - g.t0) / GLIDE_MS);
+  for (let i = 1; i < g.path.length; i++) {
+    left -= metres([g.path[i - 1], g.path[i]]);
+    if (left < 0) return g.path.slice(i, -1);
+  }
+  return [];
 }
 
 function drawStatic(m: MLMap, st: State, s: Selection, p: Pal) {
@@ -517,8 +570,22 @@ function drawStatic(m: MLMap, st: State, s: Selection, p: Pal) {
     properties: { id: z.zoneId, over: red.has(z.zoneId), selected: s?.kind === 'zone' && s.id === z.zoneId },
     geometry: { type: 'Polygon', coordinates: [circle(z.lon, z.lat, Math.max(z.radiusM, 40))] },
   }))));
-  put(m, 'zone-points', fc(zones.map((z) =>
-    pt(z.lon, z.lat, { id: z.zoneId, name: z.name, over: red.has(z.zoneId), bays: bayKey(stripFor(st, z.zoneId), p) }))));
+  put(m, 'zone-points', fc(zones.map((z) => {
+    // the label goes on the side away from the nearest other zone (east-west), right by default
+    const near = zones.filter((o) => o !== z).sort((a, b) => Math.hypot(a.lon - z.lon, a.lat - z.lat) - Math.hypot(b.lon - z.lon, b.lat - z.lat))[0];
+    // and near the right edge of the screen it goes left, so it isn't cut off
+    const x = m.project([z.lon, z.lat]).x, w = m.getContainer().clientWidth;
+    const side: 'left' | 'right' = x > w - 170 || (near && Math.hypot(near.lon - z.lon, near.lat - z.lat) < 0.006 && near.lon > z.lon && x > 170) ? 'left' : 'right';
+    const st8 = zoneStatus(stripFor(st, z.zoneId));
+    const picked = s?.kind === 'zone' && s.id === z.zoneId;
+    const pin = `zpin-${p.name}-${st8.tone}-${picked ? 1 : 0}`;
+    const label = `zlabel-${p.name}-${picked ? 1 : 0}-${st8.tone}-${z.name}-${st8.headline}`;
+    if (!m.hasImage(pin)) m.addImage(pin, zonePin(p, st8.tone, picked), { pixelRatio: 2 });
+    if (!m.hasImage(label)) m.addImage(label, zoneLabel(p, z.name, st8.tone, st8.headline, picked), { pixelRatio: 2 });
+    const off = PIN / 2 + 6;
+    const rank = st8.tone === 'wait' ? 0 : st8.tone === 'full' ? 1 : 2;
+    return pt(z.lon, z.lat, { id: z.zoneId, name: z.name, over: red.has(z.zoneId), pin, label, rank, anchor: side === 'right' ? 'left' : 'right', off: [side === 'right' ? off : -off, 0] });
+  })));
   put(m, 'curbs', fc(curbs(st).map((c) =>
     pt(c.spot.lon, c.spot.lat, { id: c.spot.spotId, label: `Curb ${c.n}` }))));
 }
