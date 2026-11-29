@@ -1,10 +1,9 @@
 'use client';
 // the map key sits at the top left of the map, open the first time so nobody has to hunt for it.
-// every mark in it is the one on the map: the same lucide van and pin, the same curb strip.
+// every mark in it is the one on the map: the same lucide van and pin, the same zone P.
 import { Info, X } from 'lucide-react';
 import { useFlag } from '@/lib/theme';
-import { CurbStrip, type Strip } from './curb-strip';
-import { CurbMark, VanBadge } from './marks';
+import { CurbMark, VanBadge, ZonePin } from './marks';
 
 const Item = ({ mark, children }: { mark: React.ReactNode; children: React.ReactNode }) => (
   <li className="flex items-start gap-3"><span className="grid min-h-6 w-8 shrink-0 place-items-center" aria-hidden>{mark}</span><span className="pt-0.5">{children}</span></li>
@@ -16,9 +15,6 @@ const Line = ({ color, width = 2, casing = false }: { color: string; width?: num
     <path d="M1 4h26" stroke={color} strokeWidth={width} strokeDasharray="4 3" />
   </svg>
 );
-
-// a made-up zone for the key: 2 bays, 1 van in one, 1 on the way that gets a bay, 1 that may wait
-const SAMPLE: Strip = { cap: 2, parked: [{ id: 'VAN-06', leavesS: 0 }], over: [], fits: [{ id: 'VAN-02', etaS: 60 }], waits: [{ id: 'VAN-01', etaS: 90, waitS: 120 }] };
 
 export function MapKey({ wide }: { wide: boolean }) {
   // closed at first so it never hides a van; the button sits where people look first. remembered per screen size
@@ -43,17 +39,12 @@ export function MapKey({ wide }: { wide: boolean }) {
               <Item mark={<CurbMark size={20} />}>Discovered curb: vans keep stopping here, outside any mapped zone</Item>
             </ul>
             <p className="mt-4 text-xs font-semibold text-ink-3">Loading zones</p>
-            <div className="mt-2 rounded-xl bg-sunk px-3 py-2.5">
-              <CurbStrip s={SAMPLE} name="Example zone" size="md" />
-              <ul className="mt-2 flex flex-col gap-1 text-xs">
-                <li><b className="font-semibold text-ink">Yellow bar:</b> the curb. Each box after it is one bay.</li>
-                <li><b className="font-semibold text-ink">Filled:</b> a van seen parked there now.</li>
-                <li><b className="font-semibold text-ink">Empty outline:</b> no van seen. Not a promise the bay is free.</li>
-                <li><b className="font-semibold text-ink">Grey dashed:</b> a van on its way that should get a bay.</li>
-                <li><b className="font-semibold text-conflict">Red dashed, after the red line:</b> on its way, predicted to wait.</li>
-                <li><b className="font-semibold text-ink">Under a box:</b> parked, no van, or how soon that van arrives.</li>
-              </ul>
-            </div>
+            <p className="mt-1 text-xs">Each zone&apos;s label says it in words. The colour of the P:</p>
+            <ul className="mt-2 flex flex-col gap-2">
+              <Item mark={<ZonePin tone="free" />}><b className="font-semibold text-free">1 of 2 bays free</b>: no van seen in at least one bay</Item>
+              <Item mark={<ZonePin tone="full" />}><b className="font-semibold text-busy">Full</b>: every bay has a van in it now</Item>
+              <Item mark={<ZonePin tone="wait" />}><b className="font-semibold text-conflict">2 vans may wait</b>: vans on their way should find it full</Item>
+            </ul>
             <p className="mt-4 text-xs font-semibold text-ink-3">Lines</p>
             <ul className="mt-2 flex flex-col gap-2">
               <Item mark={<Line color="var(--ink-3)" width={1.5} />}>Where a van is heading</Item>

@@ -8,9 +8,9 @@ import { VanBadge } from './marks';
 
 export function vanLine(s: VanState) {
   switch (s.kind) {
-    case 'conflict': return <>Conflict at {s.zone}</>;
+    case 'conflict': return <>May wait at {s.zone}</>;
     case 'in-zone': return <>Parked at {s.zone}</>;
-    case 'heading': return <>To {s.zone}{s.etaS != null && <>, arrives in <span className="data">{soon(s.etaS)}</span></>}</>;
+    case 'heading': return <>To {s.zone}{s.etaS != null && (s.etaS < 15 ? <>, arriving now</> : <>, arrives in <span className="data">{soon(s.etaS)}</span></>)}</>;
     case 'stopped': return <>Stopped, outside any zone</>;
     default: return <>Moving</>;
   }

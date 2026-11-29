@@ -20,12 +20,12 @@ export function Row({ picked, onPick, label, children, tone }: {
   picked: boolean; onPick: () => void; label: string; children: React.ReactNode; tone?: 'conflict' | 'found';
 }) {
   // no coloured edge stripes: conflict and curb rows say what they are in their own text and marks.
-  // picked gets the same ink outline as a picked block in the schedule.
+  // picked lifts onto a panel card, the same look as the open decision.
   void tone;
   return (
     <li>
       <button type="button" onClick={onPick} aria-pressed={picked} aria-label={label}
-        className={`relative -mx-5 block w-[calc(100%+40px)] px-5 py-3 text-left transition-colors duration-150 hover:bg-sunk ${picked ? 'bg-sunk shadow-[inset_0_0_0_1.5px_var(--ink-3)]' : ''}`}>
+        className={`relative -mx-3 block w-[calc(100%+24px)] rounded-xl px-3 py-3 text-left transition-colors duration-150 ${picked ? 'lift bg-panel' : 'hover:bg-panel/60'}`}>
         {children}
       </button>
     </li>

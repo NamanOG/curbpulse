@@ -3,8 +3,8 @@
 // opens by itself on the first visit, and again from the help button. a native dialog, so focus, escape and the backdrop just work.
 import { useEffect, useRef } from 'react';
 import { PhoneOutgoing, Send, X } from 'lucide-react';
-import { CurbStrip, type Strip } from './curb-strip';
-import { CurbMark, VanBadge } from './marks';
+import { ZoneQueue, ZoneStatusLine, type Strip } from './curb-strip';
+import { CurbMark, VanBadge, ZonePin } from './marks';
 
 // same made-up zone as the map key: 2 bays, 1 parked, 1 on the way that gets a bay, 1 that may wait
 const SAMPLE: Strip = { cap: 2, parked: [{ id: 'VAN-06', leavesS: 0 }], over: [], fits: [{ id: 'VAN-02', etaS: 60 }], waits: [{ id: 'VAN-01', etaS: 90, waitS: 120 }] };
@@ -51,13 +51,12 @@ export function HowItWorks({ open, onClose, via }: { open: boolean; onClose: () 
             Each row is a van that may have to wait for a bay. When the list is empty, no van should have to wait.
           </Step>
           <Step n={2} title="Open a row to see the zone">
+            <p>Every zone says in plain words how many bays are free and whether a van may wait:</p>
             <div className="mt-2 rounded-xl bg-sunk px-3 py-2.5">
-              <CurbStrip s={SAMPLE} name="Example zone" size="md" />
+              <ZoneStatusLine s={SAMPLE} />
+              <div className="mt-2"><ZoneQueue s={SAMPLE} /></div>
             </div>
-            <p className="mt-2">
-              Each box is one bay. Filled means a van is parked there now. Dashed means a van on its way, red if it may wait.
-              The word under a box says which. An empty box only means no van is seen, not that the bay is free.
-            </p>
+            <p className="mt-2">Free means no van is seen in the bay right now. Arrivals and waits are predictions.</p>
           </Step>
           <Step n={3} title="Act on the suggestion">
             <p className="flex items-start gap-2"><Send size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
@@ -66,7 +65,7 @@ export function HowItWorks({ open, onClose, via }: { open: boolean; onClose: () 
               <span>When there&apos;s nothing to send, the row tells you what to say and you phone the driver yourself. CurbPulse can&apos;t place calls.</span></p>
           </Step>
           <Step n={4} title="Use the map when you need it">
-            <p className="flex items-center gap-2"><VanBadge size={18} /> Vans. <VanBadge size={18} conflict /> A van that may wait. <CurbMark size={18} /> A discovered curb.</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><ZonePin tone="free" /> Zones, coloured by status. <VanBadge size={18} /> Vans. <VanBadge size={18} conflict /> A van that may wait. <CurbMark size={18} /> A discovered curb.</p>
             <p className="mt-1">Open <b className="font-semibold text-ink">Map key</b> on the map for every mark and line.</p>
           </Step>
         </ol>

@@ -12,7 +12,7 @@ import type { State } from '@/lib/store';
 import type { Clash, Outcome } from '@/lib/types';
 import type { Selection } from '@/lib/derive';
 import { duration, hhmm, roughMin } from '@/lib/format';
-import { CurbStrip, soon, stripFor, type Strip } from './curb-strip';
+import { soon, stripFor, ZoneQueue, type Strip } from './curb-strip';
 
 export type Sent = { at: number; status: 'sending' | 'sent' | 'unconfirmed'; to: string; toStopId: string; zoneId: string; auto: boolean };
 export const sentKey = (c: Clash) => `${c.vehicleId}:${c.zoneId}:${c.to?.stopId ?? ''}`;
@@ -27,7 +27,7 @@ export function Conflicts({ st, clashes, now, sent, onSend, auto, onAuto, focus,
   const recent = Object.entries(sent)
     .filter(([k, s]) => s.status === 'sent' && now - s.at < 120_000 && !clashes.some((c) => c.vehicleId === k.split(':')[0]))
     .map(([k, s]) => { const o = st.outcomes[k.split(':')[0]]; return { k, s, o: o && o.at >= s.at - 2000 ? o : undefined }; });
-  const open = clashes.find((c) => c.vehicleId === focus)?.vehicleId ?? clashes[0]?.vehicleId ?? null;
+  const open = focus === '' ? null : clashes.find((c) => c.vehicleId === focus)?.vehicleId ?? clashes[0]?.vehicleId ?? null;
   const zones = new Set(clashes.map((c) => c.zoneId)).size;
 
   return (
@@ -48,7 +48,7 @@ export function Conflicts({ st, clashes, now, sent, onSend, auto, onAuto, focus,
         <ol className="mx-3 mt-2 flex flex-col gap-1" aria-label="Vans that may wait, soonest first">
           {clashes.map((c) => (
             <Decision key={c.vehicleId} st={st} c={c} now={now} open={c.vehicleId === open} sent={sent[sentKey(c)]} auto={auto}
-              onOpen={() => onFocus(c.vehicleId === open ? null : c.vehicleId)} onSend={onSend} onShow={onShow} />
+              onOpen={() => onFocus(c.vehicleId === open ? '' : c.vehicleId)} onSend={onSend} onShow={onShow} />
           ))}
         </ol>
       )}
@@ -111,7 +111,7 @@ function Decision({ st, c, now, open, sent, auto, onOpen, onSend, onShow }: {
           <span className="block text-sm font-semibold text-conflict">May wait about <span className="data">{roughMin(c.waitS)}</span> for a bay</span>
           {!open && (
             <span className="mt-0.5 block truncate text-sm text-ink-2">
-              {hold ? <><span className="text-ink-3">Outside CurbPulse:</span> call the driver</> : <><span className="text-ink-3">Suggested:</span> {what}</>}
+              {hold ? <><span className="text-ink-3">No reroute to send:</span> call the driver</> : <><span className="text-ink-3">Suggested:</span> {what}</>}
             </span>
           )}
         </span>
@@ -123,9 +123,9 @@ function Decision({ st, c, now, open, sent, auto, onOpen, onSend, onShow }: {
 
       {open && (
         <div id={id} className="px-3 pb-3.5 pl-[84px] max-sm:pl-3">
-          <p className="text-xs text-ink-3">{zone} has {strip.cap} {strip.cap === 1 ? 'bay' : 'bays'}. Who&apos;s parked now, and who gets there when:</p>
-          <div className="mt-1.5 overflow-x-auto pb-1">
-            <CurbStrip s={strip} name={zone} size="md" focus={c.vehicleId} />
+          <p className="text-xs text-ink-3">{zone} has {strip.cap} {strip.cap === 1 ? 'bay' : 'bays'}. In the order things happen:</p>
+          <div className="mt-2 rounded-xl bg-sunk px-3 py-2.5">
+            <ZoneQueue s={strip} focus={c.vehicleId} />
           </div>
           {hold ? (
             <HoldAdvice c={c} zone={zone} strip={strip} now={now} auto={auto} />
@@ -161,7 +161,7 @@ function HoldAdvice({ c, zone, strip, now, auto }: { c: Clash; zone: string; str
   const list = (ids: string[]) => ids.length <= 1 ? ids.join('') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
   return (
     <div className="mt-3 rounded-xl border border-line px-3.5 py-3 text-sm">
-      <p className="text-xs font-semibold text-ink-3">Outside CurbPulse</p>
+      <p className="text-xs font-semibold text-ink-3">No reroute helps here</p>
       <p className="mt-1 flex items-center gap-2 text-md font-semibold">
         <PhoneOutgoing size={17} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-2" /> Phone {c.vehicleId}&apos;s driver yourself
       </p>

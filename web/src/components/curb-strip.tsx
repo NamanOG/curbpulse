@@ -1,10 +1,6 @@
 'use client';
-// the curb strip: one picture of a loading zone, used in the decision, the zone list and (as a drawing) on the map.
-// read left to right like the curb itself:
-//   bays     solid slot = a van we can see parked there now, empty slot = nothing seen
-//   then     dashed slots = vans on their way that get a bay
-//   red tick then red dashed slots = vans on their way that won't find one
-// numbers are van ids, times (when shown) are when they arrive.
+// a loading zone's picture: who is parked in its bays now (seen), who is on the way and gets a bay (predicted),
+// and who is on the way and should find it full (predicted). zoneStatus() says it in one line, ZoneQueue row by row.
 import type { State } from '@/lib/store';
 import type { Clash } from '@/lib/types';
 import { approaching, schedule } from '@/lib/derive';
@@ -44,43 +40,63 @@ export function stripFor(st: State, zoneId: string, clashes: Clash[] = Object.va
 }
 
 const short = (id: string) => id.replace('VAN-', '');
+const vans = (n: number) => `${n} ${n === 1 ? 'van' : 'vans'}`;
+const bays = (n: number) => `${n} ${n === 1 ? 'bay' : 'bays'}`;
 
-export function stripLabel(name: string, s: Strip) {
-  const parts = [`${name}: ${s.cap} ${s.cap === 1 ? 'bay' : 'bays'}`, `${s.parked.length + s.over.length} parked now`];
-  if (s.fits.length) parts.push(`${s.fits.length} arriving that get a bay`);
-  if (s.waits.length) parts.push(`${s.waits.length} arriving that may wait: ${s.waits.map((w) => `${w.id} about ${roughMin(w.waitS)}`).join(', ')}`);
-  return parts.join(', ');
+// one plain sentence per zone, the same words on the map, in the lists and in the decision.
+//   free = some bay has no van seen in it, full = every bay taken, wait = a van on its way should find it full
+export type Tone = 'free' | 'full' | 'wait';
+export function zoneStatus(s: Strip): { tone: Tone; headline: string; detail: string } {
+  const free = Math.max(0, s.cap - s.parked.length - s.over.length);
+  const now = s.cap === 1 ? (free ? 'Bay free' : 'Bay taken') : free ? `${free} of ${bays(s.cap)} free` : `All ${bays(s.cap)} taken`;
+  if (s.waits.length) return { tone: 'wait', headline: `${vans(s.waits.length)} may wait`, detail: `${now} now` };
+  if (!free) return { tone: 'full', headline: 'Full', detail: s.fits.length ? `${now} · ${vans(s.fits.length)} on the way` : now };
+  return { tone: 'free', headline: now, detail: s.fits.length ? `${vans(s.fits.length)} on the way` : 'Nothing on the way' };
 }
 
-// size md shows ids and arrival times (decision), sm shows ids only (lists)
-export function CurbStrip({ s, name, size = 'sm', focus }: { s: Strip; name: string; size?: 'sm' | 'md'; focus?: string }) {
+export const toneText: Record<Tone, string> = { free: 'text-free', full: 'text-busy', wait: 'text-conflict' };
+export const toneDot: Record<Tone, string> = { free: 'bg-free', full: 'bg-busy', wait: 'bg-conflict' };
+
+export function stripLabel(name: string, s: Strip) {
+  const z = zoneStatus(s);
+  return `${name}: ${z.headline}. ${z.detail}.`;
+}
+
+// the zone, bay by bay and van by van, in the order things happen. plain rows, no symbols to learn.
+// focus = the van this decision is about.
+export function ZoneQueue({ s, focus }: { s: Strip; focus?: string }) {
   const empty = Math.max(0, s.cap - s.parked.length);
-  const md = size === 'md';
-  const box = md ? 'h-7 w-9 text-xs' : 'h-5 w-7 text-[11px]';
-  const ring = (id: string) => (focus === id ? 'ring-2 ring-offset-1 ring-offset-panel ring-ink/70' : '');
-  const time = (t: string, id?: string, extra?: string) => md && (
-    <span className="mt-1 flex flex-col items-center text-[11px] leading-[13px] text-ink-3">
-      <span className="data">{t}</span>
-      {id && focus === id && <span className="whitespace-nowrap font-semibold text-ink">this van</span>}
-      {extra && <span className="data whitespace-nowrap">{extra}</span>}
-    </span>
-  );
-  const slot = (key: string, cls: string, id?: string, t?: string, extra?: string) => (
-    <span key={key} className="flex flex-col items-center">
-      <span className={`data grid place-items-center rounded-[6px] font-semibold ${box} ${cls} ${id ? ring(id) : ''}`}>{id ? short(id) : ''}</span>
-      {t != null && time(t, id, extra)}
-    </span>
-  );
+  const me = (id: string) => (focus === id ? <span className="ml-1.5 rounded bg-ink px-1 py-px text-[11px] font-semibold text-panel">this van</span> : null);
+  const arr = (t: number) => (t < 15 ? 'arriving now' : <>arrives in <span className="data">{soon(t)}</span></>);
+  type R = { key: string; dot: string; who: React.ReactNode; what: React.ReactNode; red?: boolean };
+  const rows: R[] = [
+    ...s.parked.map((p) => ({ key: `p-${p.id}`, dot: 'bg-ink', who: <><b className="data font-semibold">{p.id}</b>{me(p.id)}</>, what: p.leavesS > 30 ? <>parked, leaves in about <span className="data">{roughMin(p.leavesS)}</span></> : 'parked, about to leave' })),
+    ...Array.from({ length: empty }, (_, i) => ({ key: `e-${i}`, dot: 'border border-line-strong bg-panel', who: <span className="text-ink-2">Bay free</span>, what: 'no van seen there now' })),
+    ...s.over.map((id) => ({ key: `o-${id}`, dot: 'bg-conflict', who: <><b className="data font-semibold">{id}</b>{me(id)}</>, what: 'stopped there with no bay (double-parked)', red: true })),
+    ...s.fits.map((f) => ({ key: `f-${f.id}`, dot: 'border-[1.5px] border-dashed border-ink-3', who: <><b className="data font-semibold">{f.id}</b>{me(f.id)}</>, what: <>{arr(f.etaS)}, gets a bay</> })),
+    ...s.waits.map((w) => ({ key: `w-${w.id}`, dot: 'border-[1.5px] border-dashed border-conflict', who: <><b className="data font-semibold">{w.id}</b>{me(w.id)}</>, what: <>{arr(w.etaS)}, may wait{w.waitS >= 30 ? <> about <span className="data">{roughMin(w.waitS)}</span></> : null}</>, red: true })),
+  ];
   return (
-    <span role="img" aria-label={stripLabel(name, s)} className="inline-flex items-start gap-1">
-      {/* the curb edge: a short yellow bar, same as the mark */}
-      <span aria-hidden className={`mr-0.5 w-[3px] shrink-0 rounded-full bg-kerb ${md ? 'h-7' : 'h-5'}`} />
-      {s.parked.map((p) => slot(`p-${p.id}`, 'bg-ink text-panel', p.id, md ? 'parked' : undefined, md && p.leavesS > 30 ? `~${roughMin(p.leavesS)} left` : undefined))}
-      {Array.from({ length: empty }, (_, i) => slot(`e-${i}`, 'border border-line-strong bg-panel', undefined, md ? 'no van' : undefined))}
-      {s.over.map((id) => slot(`o-${id}`, 'bg-conflict text-panel', id, md ? 'no bay' : undefined))}
-      {s.fits.map((f) => slot(`f-${f.id}`, 'border-[1.5px] border-dashed border-ink-3 text-ink-2', f.id, soon(f.etaS)))}
-      {s.waits.length > 0 && <span aria-hidden className={`mx-0.5 w-[2px] shrink-0 rounded-full bg-conflict ${md ? 'h-7' : 'h-5'}`} />}
-      {s.waits.map((w) => slot(`w-${w.id}`, 'border-[1.5px] border-dashed border-conflict text-conflict', w.id, soon(w.etaS)))}
+    <ol aria-label={`${bays(s.cap)}. ${zoneStatus(s).headline}`} className="grid grid-cols-[auto_auto_1fr] items-baseline gap-x-2.5 gap-y-1.5 text-sm">
+      {rows.map((r) => (
+        <li key={r.key} className="col-span-3 grid grid-cols-subgrid items-baseline">
+          <span aria-hidden className={`relative top-[1px] size-2.5 rounded-[3px] ${r.dot}`} />
+          <span className="whitespace-nowrap">{r.who}</span>
+          <span className={r.red ? 'text-conflict' : 'text-ink-2'}>{r.what}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// the status line used in lists: a coloured dot, the headline, the detail
+export function ZoneStatusLine({ s, className = '' }: { s: Strip; className?: string }) {
+  const z = zoneStatus(s);
+  return (
+    <span className={`flex items-baseline gap-2 text-sm ${className}`}>
+      <span aria-hidden className={`relative top-[-1px] size-2 shrink-0 rounded-full ${toneDot[z.tone]}`} />
+      <span className={`font-semibold ${toneText[z.tone]}`}>{z.headline}</span>
+      <span className="text-ink-3">{z.detail}</span>
     </span>
   );
 }

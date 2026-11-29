@@ -2,9 +2,9 @@
 import { X } from 'lucide-react';
 // whatever you picked, over the map. the same facts as the list, plus the bits that need a van or zone to make sense.
 import type { State } from '@/lib/store';
-import { approaching, curbPlace, curbs, isStopped, stopName, vanState, type Selection } from '@/lib/derive';
+import { curbPlace, curbs, isStopped, stopName, vanState, type Selection } from '@/lib/derive';
 import { duration, hhmm, roughMin } from '@/lib/format';
-import { CurbStrip, soon, stripFor } from './curb-strip';
+import { stripFor, ZoneQueue, ZoneStatusLine } from './curb-strip';
 import { vanLine, VanMark } from './vehicles';
 
 export function Details({ st, selected, onClose, onSelect }: { st: State; selected: Selection; onClose: () => void; onSelect: (s: Selection) => void }) {
@@ -38,35 +38,17 @@ export function Details({ st, selected, onClose, onSelect }: { st: State; select
   } else if (selected.kind === 'zone') {
     const z = st.zones[selected.id];
     if (!z) return null;
-    const coming = approaching(st, z.zoneId);
     kicker = 'Loading zone';
     title = z.name;
     body = (
       <>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <CurbStrip s={stripFor(st, z.zoneId)} name={z.name} size="md" />
-        </p>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt className="text-ink-3">Parked now</dt><dd className="data">{z.vansNow}/{z.capacity}</dd>
-          <dt className="text-ink-3">Expected in 10 min</dt><dd className="data">{z.peak10m}/{z.capacity} at most</dd>
+        <ZoneStatusLine s={stripFor(st, z.zoneId)} />
+        <div className="mt-2 rounded-xl bg-sunk px-3 py-2.5"><ZoneQueue s={stripFor(st, z.zoneId)} /></div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           <dt className="text-ink-3">Stops, last 15 min</dt><dd className="data">{z.arrivals15m}</dd>
-          <dt className="text-ink-3">Average stop</dt><dd className="data">{duration(z.avgDwellSec)}</dd>
+          <dt className="text-ink-3">A stop takes about</dt><dd className="data">{z.coverage === 'low' ? 'not known yet' : duration(z.avgDwellSec)}</dd>
         </dl>
-        <p className="mt-2 text-ink-3">{coming.length ? 'Heading here' : 'No vans heading here.'}</p>
-        {coming.length > 0 && (
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {coming.map((c) => (
-              <li key={c.v.vehicleId}>
-                <button type="button" onClick={() => onSelect({ kind: 'van', id: c.v.vehicleId })} className="flex w-full items-center gap-2 text-left hover:underline">
-                  <VanMark v={c.v} conflict={c.conflict} />
-                  <span className={`data font-semibold ${c.conflict ? 'text-conflict' : ''}`}>{c.v.vehicleId}</span>
-                  <span className="text-ink-2">arrives in <span className="data">{soon(c.etaS)}</span>{c.conflict && ', conflict'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {z.coverage === 'low' && <p className="mt-2 text-ink-3">Few stops seen here yet, so the forecast is rough.</p>}
+        {z.coverage === 'low' && <p className="mt-2 text-ink-3">Few stops seen here yet, so waits here are a rough guess.</p>}
       </>
     );
   } else {
