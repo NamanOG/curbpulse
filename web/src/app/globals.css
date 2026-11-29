@@ -147,3 +147,14 @@ body { background: var(--ground); color: var(--ink); font-family: var(--font-san
 /* floating surfaces share one lift so nothing looks pasted on */
 .lift { box-shadow: 0 1px 2px rgba(var(--shadow-rgb),0.06), 0 8px 24px -10px rgba(var(--shadow-rgb),0.28); }
 dialog::backdrop { background: rgba(20, 18, 15, 0.45); }
+
+/* live pipeline: dots travel along an edge to show data moving. still for reduced motion */
+.flow-dot { position: absolute; left: -1px; top: -8px; width: 4px; height: 8px; border-radius: 9999px; background: var(--free); animation: flow-down 1.8s linear infinite; }
+.flow-late { animation-delay: -0.9s; }
+.flow-up { background: var(--ink-3); animation-name: flow-up; }
+.rail-back { background: repeating-linear-gradient(to bottom, var(--line-strong) 0 4px, transparent 4px 8px); }
+.pulse-ring { animation: pulse-ring 2s ease-out infinite; }
+@keyframes flow-down { from { transform: translateY(0); } to { transform: translateY(90px); } }
+@keyframes flow-up { from { transform: translateY(90px); } to { transform: translateY(0); } }
+@keyframes pulse-ring { from { transform: scale(1); opacity: 0.6; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .flow-dot, .pulse-ring { animation: none; } .flow-dot { top: 45%; } .flow-late { display: none; } }

@@ -22,18 +22,20 @@ import { MapKey } from './map-key';
 import { AppearanceToggle, Settings } from './settings';
 import { HowItWorks } from './how-it-works';
 import { Wordmark } from './logo';
-import { CircleAlert, CircleHelp, History, Map as MapIcon, MapPinPlusInside, Settings as SettingsIcon, SquareParking, Van, WifiOff } from 'lucide-react';
+import { Pipeline } from './pipeline';
+import { CircleAlert, CircleHelp, History, Workflow, Map as MapIcon, MapPinPlusInside, Settings as SettingsIcon, SquareParking, Van, WifiOff } from 'lucide-react';
 
 type Source = { source: string; label: string; live: boolean; up?: boolean };
-type View = 'attention' | 'map' | 'zones' | 'vans' | 'curbs' | 'activity';
+type View = 'attention' | 'map' | 'zones' | 'vans' | 'curbs' | 'activity' | 'pipeline';
 const NAV: { id: View; label: string; short: string; Icon: typeof Van }[] = [
   { id: 'attention', label: 'Needs attention', short: 'Attention', Icon: CircleAlert },
   { id: 'zones', label: 'Loading zones', short: 'Zones', Icon: SquareParking },
   { id: 'vans', label: 'Vans', short: 'Vans', Icon: Van },
   { id: 'curbs', label: 'Discovered curbs', short: 'Curbs', Icon: MapPinPlusInside },
   { id: 'activity', label: 'Activity', short: 'Activity', Icon: History },
+  { id: 'pipeline', label: 'Live pipeline', short: 'Pipeline', Icon: Workflow },
 ];
-// a phone has no room for a map beside the list, so the map is its own tab and curbs live under zones
+// a phone has no room for a map beside the list, so the map is its own tab, curbs live under zones and the pipeline under activity
 const PHONE: { id: View; short: string; Icon: typeof Van }[] = [
   { id: 'attention', short: 'Attention', Icon: CircleAlert },
   { id: 'map', short: 'Map', Icon: MapIcon },
@@ -149,6 +151,8 @@ export function Console() {
       {view === 'vans' && <Vehicles st={state} selected={selected} onSelect={show} />}
       {view === 'curbs' && <Curbs st={state} selected={selected} onSelect={show} />}
       {view === 'activity' && <><Activity log={log} /><Totals stats={state.stats} /></>}
+      {view === 'activity' && wide === false && <Pipeline lastEventAt={state.lastEventAt} now={now} />}
+      {view === 'pipeline' && <Pipeline lastEventAt={state.lastEventAt} now={now} />}
     </div>
   );
 
