@@ -12,6 +12,13 @@ Built for Configure 2026 (Condense x Bosch MPS), team GlyphCode.
 
 **Live:** https://curbpulse.vercel.app (the dashboard, reading the transform running in Condense)
 
+## For the jury
+
+- Live dashboard: https://curbpulse.vercel.app (no login)
+- Condense workspace **GlyphCode** on app.condense.io, Pipelines page: 3 connectors running, `curbpulse-vans-v2` (our input connector), `glyphcode-telematics-sim` (Condense Data Simulator) and `curbpulse-transform-v3` (our transform, app `curbpulse` 0.3.0). Happy to add a jury email to the workspace if you want to look inside.
+- The transform's live health, straight from Condense, no login: https://app.condense.io/da0b87bb-225a-4a72-8dc6-c61f8a8c57f8/health (and `/state` for the full picture)
+- Architecture: [docs/architecture.md](docs/architecture.md)
+
 ## What it does
 
 - **Conflict alerts.** Joins live GPS with dispatch plans, works out who gets to each loading zone first, and flags vans predicted to find every bay taken. Suggests the cheapest fix: do the next stop first, or park at a zone nearby and walk.
