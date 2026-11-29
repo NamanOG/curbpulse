@@ -1,6 +1,7 @@
-<img src="docs/brand/logo.svg" width="48" alt="" />
-
-# CurbPulse
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.png">
+  <img src="docs/brand/logo-light.png" width="320" alt="CurbPulse">
+</picture>
 
 Air traffic control for the curb.
 
