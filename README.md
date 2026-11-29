@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.png">
-  <img src="docs/brand/logo-light.png" width="320" alt="CurbPulse">
+  <img src="docs/brand/logo-light.png" width="300" alt="CurbPulse">
 </picture>
 
-Air traffic control for the curb.
+**Air traffic control for the curb.**
 
 A delivery van in central Bengaluru gets to its stop, finds the two loading spaces taken, and spends the next five minutes circling the block or double parked with its hazards on. Every dispatcher already knows where each van is going next. Nobody puts that together with where the other vans are going.
 
